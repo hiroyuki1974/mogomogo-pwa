@@ -1,0 +1,708 @@
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const els={select:$('lessonSelect'),stats:$('introStats'),progress:$('progressFill'),sections:$('sectionLinks'),body:$('lesson'),player:$('player'),audioStatus:$('audioStatus'),saveStatus:$('saveStatus'),resume:$('resumeTop'),allAnswers:$('showAnswers'),plain:$('plainMode')};
+let catalog=[],currentLesson=2,currentData=null,currentAudio=null,save={version:1,lessons:{},last:{lesson:2,item:null,scrollY:0,audio:null,seconds:0}};
+const audioAliases={"01-ref2.mp3": "01-Ref2.mp3"};
+const supplementalAudio={"1": ["01-12.mp3", "01-22r.mp3", "01-23r.mp3", "01-24r.mp3", "01-25r.mp3"], "3": ["03-09.mp3", "03-10.mp3", "03-11.mp3", "03-12.mp3", "03-13.mp3", "03-23r.mp3"], "4": ["04-27r.mp3", "04-28r.mp3", "04-29r.mp3", "04-30r.mp3", "04-31r.mp3"], "6": ["06-07.mp3", "06-08.mp3", "06-09.mp3", "06-10.mp3", "06-11.mp3"], "7": ["07-10.mp3", "07-11.mp3", "07-12.mp3", "07-13.mp3", "07-14.mp3", "07-15.mp3"], "8": ["08-17r.mp3", "08-18r.mp3", "08-19r.mp3"], "15": ["15-08.mp3", "15-09.mp3", "15-10.mp3", "15-11.mp3", "15-12.mp3", "15-13.mp3"], "23": ["23-09.mp3", "23-10.mp3", "23-11.mp3", "23-12.mp3", "23-13.mp3", "23-14.mp3"], "24": ["24-07.mp3", "24-08.mp3", "24-09.mp3", "24-10.mp3"], "28": ["28-01r.mp3", "28-02r.mp3", "28-03r.mp3", "28-04r.mp3", "28-05r.mp3", "28-06r.mp3", "28-07r.mp3", "28-08r.mp3", "28-09r.mp3", "28-10r.mp3", "28-11r.mp3", "28-12r.mp3"], "29": ["29-10.mp3", "29-11.mp3", "29-12.mp3", "29-13.mp3"], "30": ["30-08.mp3", "30-09.mp3", "30-11.mp3", "30-12.mp3"]};
+const storeKey='mogomogo-private-v1';
+const themeSelect = $('themeSelect');
+const textSize = $('textSize');
+const themeColors = {light:'#f7f8fa', dark:'#141414', sepia:'#f1e7d2'};
+const darkPreference = window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const theme = themeSelect.value === 'auto' ? (darkPreference.matches ? 'dark' : 'light') : themeSelect.value;
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = themeColors[theme];
+}
+function displayPreference(control, key, apply) {
+  try {
+    const value = localStorage.getItem(key);
+    if ([...control.options].some(option => option.value === value)) control.value = value;
+  } catch {}
+  apply();
+  control.addEventListener('change', () => {
+    try { localStorage.setItem(key, control.value); } catch {}
+    apply();
+  });
+}
+displayPreference(themeSelect, 'mogomogo-theme', applyTheme);
+displayPreference(textSize, 'mogomogo-text-size', () => {
+  els.body.style.setProperty('--text-scale', String(Number(textSize.value) / 100));
+});
+if (darkPreference.addEventListener) darkPreference.addEventListener('change', applyTheme);
+else darkPreference.addListener(applyTheme);
+function readStore(){try{const s=localStorage.getItem(storeKey);if(s){const d=JSON.parse(s);if(d&&d.lessons&&d.last)save=d}}catch(e){els.saveStatus.textContent='このブラウザでは進捗の読み込みが制限されています。バックアップをご利用ください。'}}
+function writeStore(){try{localStorage.setItem(storeKey,JSON.stringify(save));els.saveStatus.textContent='この端末のブラウザ内に進捗を保存しています。'}catch(e){els.saveStatus.textContent='進捗を自動保存できません。進捗の書き出しでバックアップしてください。'}}
+function lessonState(n){return save.lessons[n]||(save.lessons[n]={done:{},review:{},answers:{},scrollY:0})}
+function latestCompletion() {
+  let latest = null;
+  for (const [lessonNo, state] of Object.entries(save.lessons)) {
+    const lesson = Number(lessonNo);
+    if (!Number.isInteger(lesson) || lesson < 1 || lesson > 41) continue;
+    for (const [id, record] of Object.entries(state?.doneMeta || {})) {
+      const order = record?.order;
+      if (state.done?.[id] !== true || !Number.isSafeInteger(order) || order < 1) continue;
+      if (!latest || order > latest.order) latest = {lesson, id, uid:record.uid, order};
+    }
+  }
+  return latest;
+}
+
+function completeThrough(state, question, index) {
+  const pending = currentData.blocks.slice(0, index + 1)
+    .filter(block => block.kind === 'question' && !state.done[block.id]);
+  if (!pending.length) return false;
+
+  delete save.resumeLesson;
+  const counter = Number.isSafeInteger(save.completionCounter) ? save.completionCounter : 0;
+  save.completionCounter = Math.max(counter, latestCompletion()?.order || 0) + 1;
+  for (const block of pending) state.done[block.id] = true;
+  state.doneMeta ||= {};
+  state.doneMeta[question.id] = {uid:question.uid, order:save.completionCounter};
+  return true;
+}
+
+let reminderIndex;
+let syncedRevision = -1;
+
+function nextStudyTarget(completed, questionIndex) {
+  const start = Number.isInteger(save.resumeLesson) ? save.resumeLesson :
+    completed?.lesson ?? save.last.lesson;
+  if (start === 0) return {lesson:0,question:null};
+  if (!Number.isInteger(start) || start < 1 || start > 41) return null;
+  for (let lesson = start; lesson <= 41; lesson++) {
+    const ids = questionIndex[lesson];
+    const startAt = lesson === start && completed?.lesson === lesson && save.resumeLesson == null
+      ? ids.indexOf(completed.id) + 1 : 0;
+    const question = ids.slice(startAt).find(id => !save.lessons[lesson]?.done?.[id]);
+    if (question) return {lesson,question};
+  }
+  // A completed final question can still have earlier unfinished work.
+  for (let lesson = 1; lesson <= start; lesson++) {
+    const question = questionIndex[lesson].find(id => !save.lessons[lesson]?.done?.[id]);
+    if (question) return {lesson,question};
+  }
+  return null;
+}
+
+async function syncReminder() { $('reminderStatus').textContent='学習記録は端末内に保存されます。通知連携は未設定です。'; }
+
+function recordStudy(isStudy = true) {
+  const revision = Math.max(Date.now(),(save.reminderRevision || 0) + 1);
+  save.reminderRevision = revision;
+  if (isStudy) save.lastStudyAt = new Date(revision).toISOString();
+  writeStore();
+  void syncReminder();
+}
+
+function textEl(tag,className,txt){const e=document.createElement(tag);if(className)e.className=className;if(txt!==undefined)e.textContent=txt;return e}
+function button(label,cls,fn){const b=document.createElement('button');b.type='button';b.textContent=label;if(cls)b.className=cls;b.addEventListener('click',fn);return b}
+let lessonRequest = 0;
+let scrollTimeout;
+let viewportChanged = false;
+let savedViewport = 0;
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+function savePosition(item, audioFile, anchor = true) {
+  const previous = save.last;
+  const keepAudio = previous.lesson === currentLesson && previous.item === item;
+  save.last = {
+    lesson: currentLesson,
+    item,
+    anchor,
+    scrollY: window.scrollY,
+    plain: els.plain.checked,
+    audio: audioFile || (keepAudio ? previous.audio : null),
+    seconds: keepAudio && (!audioFile || audioFile === previous.audio) ? previous.seconds : 0,
+  };
+  savedViewport = window.scrollY;
+  viewportChanged = false;
+  lessonState(currentLesson).scrollY = savedViewport;
+  writeStore();
+}
+
+function saveViewport() {
+  if (!currentData || !viewportChanged) return;
+  let item = null;
+  for (const card of els.body.querySelectorAll('[data-item]')) {
+    if (card.getBoundingClientRect().top < window.innerHeight * 0.38) item = card.dataset.item;
+  }
+  savePosition(item, null, false);
+}
+
+const needsAudioBlob = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const silentAudio = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+let audioBlobUrl = null;
+let audioRequest = 0;
+let loadedAudio = null;
+let selectedAudio = null;
+
+function cancelAudioLoad() {
+  audioRequest++;
+  loadedAudio = null;
+  if (audioBlobUrl) URL.revokeObjectURL(audioBlobUrl);
+  audioBlobUrl = null;
+}
+
+async function loadAudio(file, fromTap, seconds = 0) {
+  cancelAudioLoad();
+  paintPlayback();
+  const request = audioRequest;
+  const path = 'audio/' + encodeURIComponent(file);
+  let source = path;
+  {
+    if (fromTap) {
+      els.player.src = silentAudio;
+      els.player.play().catch(() => {});
+    }
+    els.audioStatus.textContent = '端末内の音声を読み込んでいます…';
+    const response = await MB.read(path);
+    if (request !== audioRequest) return false;
+    if (!response.ok || !response.headers.get('Content-Type')?.includes('audio/mpeg')) {
+      throw Error('MP3を取得できませんでした');
+    }
+    const blob = await response.blob();
+    if (request !== audioRequest) return false;
+    audioBlobUrl = URL.createObjectURL(blob);
+    source = audioBlobUrl;
+  }
+  els.player.addEventListener('loadedmetadata', () => {
+    if (request !== audioRequest) return;
+    if (Number.isFinite(seconds) && seconds > 0 && seconds < els.player.duration) {
+      els.player.currentTime = seconds;
+    }
+  }, {once:true});
+  els.player.src = source;
+  loadedAudio = file;
+  els.player.load();
+  paintPlayback();
+  return true;
+}
+
+let ten = null;
+let finishedTenUid = null;
+let audioAction = 0;
+
+function fixAudioRate() {
+  if (els.player.defaultPlaybackRate !== 1) els.player.defaultPlaybackRate = 1;
+  if (els.player.playbackRate !== 1) els.player.playbackRate = 1;
+}
+
+function playbackActive() {
+  return !!loadedAudio && !els.player.paused && !els.player.ended;
+}
+
+function paintTrackButton(control) {
+  const {trackUid,trackFile,trackMode} = control.dataset;
+  const practice = trackMode === 'practice';
+  const active = !ten && playbackActive() && selectedAudio?.uid === trackUid
+    && selectedAudio.file === trackFile && selectedAudio.mode === trackMode;
+  control.textContent = active ? '⏸ 停止' : practice ? '練習' : '▶ 再生';
+  control.setAttribute('aria-label', active ? (practice ? '練習音声を一時停止' : '通常音声を一時停止')
+    : practice ? '練習音声を再生' : '通常音声を再生');
+  control.dataset.playing = String(active);
+}
+
+function placeAudioStatus() {
+  const uid = CSS.escape(selectedAudio?.uid || '');
+  const control = els.body.querySelector(`[data-track-uid="${uid}"]`);
+  if (control && els.audioStatus.parentNode !== control.parentNode) {
+    control.parentNode.append(els.audioStatus);
+  }
+}
+
+function paintPlayback() {
+  for (const control of els.body.querySelectorAll('[data-track-uid]')) paintTrackButton(control);
+}
+
+function paintTenButton(control, uid) {
+  const selected = !!ten && ten.uid === uid;
+  const finished = finishedTenUid === uid;
+  control.textContent = selected ? `${ten.paused ? '▶' : '⏸'} ${ten.count}/10` :
+    finished ? '✓ 10/10' : '10回';
+  control.setAttribute('aria-label', selected ?
+    `${ten.paused ? '再開' : '一時停止'}、${ten.count}回目／10回` :
+    finished ? '10回再生完了、もう一度再生' : '10回再生');
+  control.setAttribute('aria-pressed', String(selected));
+}
+
+function showTenProgress() {
+  for (const control of els.body.querySelectorAll('[data-ten-uid]')) {
+    paintTenButton(control, control.dataset.tenUid);
+  }
+}
+
+function endTen(finished = false) {
+  finishedTenUid = finished ? ten.uid : null;
+  ten = null;
+  showTenProgress();
+}
+
+async function playTen(session) {
+  if (!session.ready || session.paused || ten !== session) return;
+  try {
+    fixAudioRate();
+    await els.player.play();
+  } catch (error) {
+    if (ten !== session || error.name === 'AbortError') return;
+    session.paused = true;
+    showTenProgress();
+    els.audioStatus.textContent = 'この設問の10回ボタンをもう一度タップすると再開します。';
+  }
+}
+
+async function audioPlay(file, id, isRepeat, uid, tenTimes = false) {
+  if (!file) return;
+  file = audioAliases[file] || file;
+  const mode = isRepeat ? 'practice' : 'normal';
+  if (tenTimes && ten?.uid === uid && ten.file === file) {
+    ten.paused = !ten.paused;
+    showTenProgress();
+    if (ten.paused) els.player.pause();
+    else {
+      els.audioStatus.textContent = '';
+      await playTen(ten);
+    }
+    return;
+  }
+  if (!tenTimes && !ten && playbackActive() && selectedAudio?.uid === uid
+      && selectedAudio.file === file && selectedAudio.mode === mode) {
+    els.player.pause();
+    return;
+  }
+  const action = ++audioAction;
+  const wasTen = !!ten;
+  const same = loadedAudio === file;
+  els.audioStatus.textContent = '';
+  if (!same || wasTen || tenTimes) els.player.pause();
+  endTen();
+  currentAudio = file;
+  selectedAudio = {file, uid, mode};
+  if (tenTimes) {
+    ten = {file, uid, count:1, ready:false, paused:false};
+    showTenProgress();
+  }
+  const session = ten;
+  placeAudioStatus();
+  savePosition(uid || id, file);
+  try {
+    if (!same && !await loadAudio(file, true)) return;
+    if (action !== audioAction) return;
+    fixAudioRate();
+    if (session && session === ten) {
+      els.player.currentTime = 0;
+      session.ready = true;
+      await playTen(session);
+    } else if (!session) {
+      await els.player.play();
+    }
+  } catch (error) {
+    if (action !== audioAction || error.name === 'AbortError') return;
+    if (session === ten && session) endTen();
+    paintPlayback();
+    els.audioStatus.textContent = error.name === 'NotAllowedError'
+      ? '音声ボタンをもう一度タップすると再生します。'
+      : '音声を再生できませんでした。もう一度タップしてください。';
+  }
+}
+
+function appendTrackButtons(parent, entry, audioIsRepeat = false, fixedSlots = false) {
+  const normal = audioIsRepeat ? null : entry.audio;
+  const practice = audioIsRepeat ? entry.audio : entry.repeat;
+  function trackButton(file, isPractice) {
+    const control = button('',isPractice ? 'audioBtn repeat' : 'audioBtn',
+      () => audioPlay(file,entry.id,isPractice,entry.uid));
+    control.dataset.trackUid = entry.uid;
+    control.dataset.trackFile = audioAliases[file] || file || '';
+    control.dataset.trackMode = isPractice ? 'practice' : 'normal';
+    control.disabled = !file;
+    paintTrackButton(control);
+    return control;
+  }
+  if (normal || fixedSlots) {
+    const tenControl = button('','audioBtn tenTimesBtn',
+      () => audioPlay(normal,entry.id,false,entry.uid,true));
+    tenControl.dataset.tenUid = entry.uid;
+    tenControl.disabled = !normal;
+    paintTenButton(tenControl,entry.uid);
+    parent.append(trackButton(normal,false),tenControl);
+  }
+  if (practice || fixedSlots) parent.append(trackButton(practice,true));
+}
+
+function renderAudioBtns(parent,entry,audioIsRepeat = false) {
+  const buttons = textEl('div','audioButtons');
+  appendTrackButtons(buttons,entry,audioIsRepeat);
+  if (!entry.audio && !entry.repeat) buttons.append(textEl('span','small muted','対応音声なし'));
+  parent.append(buttons);
+}
+function progress(){if(!currentData)return;const qs=currentData.blocks.filter(x=>x.kind==='question');const state=lessonState(currentLesson);const done=qs.filter(x=>state.done[x.id]).length;els.stats.textContent=`${done} / ${qs.length} 問を完了　・　見直し ${qs.filter(x=>state.review[x.id]).length} 問`;els.progress.style.width=qs.length?`${done/qs.length*100}%`:'0%'}
+const majorSectionLabels = new Map([
+  ['EXAMPLES','EXAMPLES'],
+  ['解説','解説'],
+  ['EXERCISES','EXERCISES'],
+  ['REVIEW','復習'],
+  ['REVIEWS','復習'],
+]);
+const prepSectionLabels = new Map([
+  ['1','英語のリズム'],
+  ['2','強音部'],
+  ['3','リズムトレーニング'],
+]);
+
+function addSectionLink(label, heading) {
+  if (!label || [...els.sections.children].some(link => link.textContent === label)) return;
+  const link = textEl('a','',label);
+  link.href = '#' + heading.id;
+  els.sections.append(link);
+}
+
+let lessonEmphasis = {};
+const officialEmphasis = MB.read('data/official-emphasis.json', {cache:'no-cache'})
+  .then(response => response.ok ? response.json() : {})
+  .catch(() => ({}));
+
+function appendEmphasizedText(parent, text, ranges, from = 0, to = text.length) {
+  let cursor = from;
+  for (const [begin,end,style] of ranges || []) {
+    if (end <= from) continue;
+    if (begin >= to) break;
+    const start = Math.max(begin,from);
+    const stop = Math.min(end,to);
+    if (start < cursor || stop <= start || stop > text.length) continue;
+    parent.append(document.createTextNode(text.slice(cursor,start)));
+    const span = textEl(style.b ? 'mark' : 'span','official-emphasis',text.slice(start,stop));
+    if (style.f) span.dataset.ink = style.f;
+    if (style.b) span.dataset.highlight = style.b;
+    if (style.w === 700 || style.w === 900) span.style.fontWeight = String(style.w);
+    if (style.i) span.style.fontStyle = 'italic';
+    if (style.u) span.style.textDecoration = 'underline';
+    parent.append(span);
+    cursor = stop;
+  }
+  parent.append(document.createTextNode(text.slice(cursor,to)));
+}
+
+function emphasizedElement(tag, className, text, key) {
+  const element = textEl(tag,className);
+  appendEmphasizedText(element,text,lessonEmphasis[key]);
+  return element;
+}
+
+function sectionHeading(block,index) {
+  const h = emphasizedElement(block.kind === 'heading' ? 'h2' : 'h3',
+    block.kind === 'heading' ? 'chapterHead' : 'sectionHead', block.text, index+'.text');
+  h.id = 'section-' + index;
+  els.body.append(h);
+  addSectionLink(majorSectionLabels.get(block.text.trim().toUpperCase()),h);
+}
+
+function paintCompletion(control,state) {
+  const done = !!state.done[control.dataset.question];
+  control.setAttribute('aria-pressed',String(done));
+  control.setAttribute('aria-label','ここまで完了');
+  control.replaceChildren('ここまで', textEl('br'), '完了');
+}
+
+function questionBlock(b,index) {
+  const state = lessonState(currentLesson);
+  const card = textEl('article','questionCard');
+  card.id = 'item-' + encodeURIComponent(b.uid);
+  card.dataset.item = b.uid;
+  card.append(textEl('strong','qNumber',b.id));
+  if (b.hint) card.append(emphasizedElement('div','prompt',b.hint,index+'.hint'));
+
+  const actions = textEl('div','questionActions');
+  actions.setAttribute('role','group');
+  actions.setAttribute('aria-label',b.id + ' の操作');
+  appendTrackButtons(actions,b,false,true);
+  const doneBtn = button('', 'markButton doneButton', () => {
+    if (!completeThrough(state,b,index)) return;
+    for (const control of els.body.querySelectorAll('.doneButton')) {
+      paintCompletion(control,state);
+    }
+    progress();
+    savePosition(b.uid);
+    recordStudy();
+  });
+  doneBtn.dataset.question = b.id;
+  paintCompletion(doneBtn,state);
+
+  const revBtn = button('', 'markButton reviewButton', () => {
+    state.review[b.id] = !state.review[b.id];
+    paintReview();
+    progress();
+    savePosition(b.uid);
+  });
+  function paintReview() {
+    const marked = !!state.review[b.id];
+    revBtn.setAttribute('aria-pressed',String(marked));
+    revBtn.setAttribute('aria-label','あとで見直す');
+    revBtn.replaceChildren('あとで', textEl('br'), '見直す');
+  }
+  paintReview();
+  actions.append(doneBtn,revBtn);
+  card.append(actions);
+
+  const details = textEl('details','answer');
+  details.open = !!(els.allAnswers.checked || state.answers[b.id]);
+  const summary = textEl('summary','','答え・和訳・注釈を見る');
+  details.append(summary,emphasizedElement('div','answerBody',b.answer || b.verbatim || '',index+'.answer'));
+  summary.addEventListener('click',() => {
+    if (els.allAnswers.checked) return;
+    state.answers[b.id] = !details.open;
+    savePosition(b.uid);
+    if (!details.open) recordStudy();
+  });
+  card.append(details);
+  els.body.append(card);
+}
+function mediaBlock(b,parent=els.body){const r=textEl('div','audioRow');r.id='item-'+encodeURIComponent(b.uid);r.dataset.item=b.uid;r.append(textEl('strong','',b.id));if(b.audio){renderAudioBtns(r,b,b.audio.endsWith('r.mp3'))}else{r.append(textEl('span','small muted','この番号の音声は同梱されていません'))}parent.append(r)}
+function lessonText(text, className, practiceAudio, key) {
+  const ranges = lessonEmphasis[key];
+  const block = textEl('div', className);
+  if (!practiceAudio) {
+    appendEmphasizedText(block,text,ranges);
+    return block;
+  }
+  const examples = /^(?:\[([ABCD])\]\n([^\n]+)|[ \t]*([1-3])\.[ \t]*(?:英語のリズムとは？|強音部は、ほぼ等間隔であらわれる|リズムトレーニング))$/gm;
+  const occurrences = {};
+  let start = 0;
+  for (const match of text.matchAll(examples)) {
+    const [, label, sentence, section] = match;
+    if (section) {
+      appendEmphasizedText(block,text,ranges,start,match.index);
+      const heading = textEl('span','prepSectionAnchor');
+      appendEmphasizedText(heading,text,ranges,match.index,match.index+match[0].length);
+      heading.id = 'prep-section-' + section;
+      block.append(heading);
+      addSectionLink(prepSectionLabels.get(section),heading);
+      start = match.index + match[0].length;
+      continue;
+    }
+    const track = practiceAudio[label];
+    if (!track || sentence.toLowerCase() !== track.text.toLowerCase()) continue;
+    const end = match.index + match[0].length;
+    appendEmphasizedText(block,text,ranges,start,end);
+    const count = occurrences[label] = (occurrences[label] || 0) + 1;
+    const uid = `prep-${label}-${count}`;
+    const controls = textEl('div', 'practiceAudio');
+    controls.id = 'item-' + uid;
+    controls.dataset.item = uid;
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', `[${label}] の音声`);
+    renderAudioBtns(controls, {id:`[${label}]`, uid, audio:track.audio, repeat:track.repeat});
+    block.append(controls);
+    start = end;
+  }
+  appendEmphasizedText(block,text,ranges,start);
+  return block;
+}
+
+function renderLessonEnd() {
+  const end = textEl('nav','lessonNavigation lessonEnd');
+  end.setAttribute('aria-label','レッスン末尾');
+  if (currentLesson < 41) {
+    end.append(button('次のレッスンへ →','mini primary',
+      () => chooseLesson(currentLesson + 1,'navigation')));
+  } else {
+    end.append(textEl('strong','','全レッスン終了'));
+    end.append(button('レッスン一覧へ戻る','mini',() => {
+      $('lessonPicker').scrollIntoView({block:'start',behavior:'instant'});
+      els.select.focus({preventScroll:true});
+    }));
+  }
+  els.body.append(end);
+}
+
+function render(){const d=currentData;if(!d)return;els.body.replaceChildren();els.sections.replaceChildren();const title=textEl('h1','lessonTitle',d.title);els.body.append(title);
+ if(currentLesson>0){
+   const nav=textEl('nav','lessonNavigation');
+   nav.setAttribute('aria-label','レッスン冒頭');
+   nav.append(button('← 前のレッスンへ','mini',()=>chooseLesson(currentLesson-1,'navigation')));
+   els.body.append(nav);
+ }
+ if(els.plain.checked){els.body.append(lessonText(d.source_text,'sourceBox',d.practice_audio,'source'));renderLessonEnd();placeAudioStatus();progress();return}
+ d.blocks.forEach((b,i)=>{if(b.kind==='heading'||b.kind==='heading2')sectionHeading(b,i);else if(b.kind==='text')els.body.append(lessonText(b.text,'textBlock',d.practice_audio,i+'.text'));else if(b.kind==='question')questionBlock(b,i);else if(b.kind==='audio')mediaBlock(b)});
+ const extras=supplementalAudio[currentLesson];
+ if(extras?.length){
+   const list=textEl('details','answer');
+   list.append(textEl('summary','','このレッスンの追加音声'));
+   extras.forEach(name=>mediaBlock({id:name,uid:'extra-'+name,audio:name},list));
+   els.body.append(list);
+ }
+ renderLessonEnd();
+ placeAudioStatus();
+ progress();
+}
+async function chooseLesson(n, remember = false) {
+  if (!Number.isInteger(n) || n < 0 || n > 41) return false;
+  clearTimeout(scrollTimeout);
+  saveViewport();
+  const request = ++lessonRequest;
+  currentData = null;
+  currentLesson = n;
+  els.select.value = String(n);
+  els.audioStatus.textContent = '';
+  audioAction++;
+  endTen();
+  els.player.pause();
+  currentAudio = null;
+  selectedAudio = null;
+  cancelAudioLoad();
+  els.player.removeAttribute('src');
+  els.player.load();
+  paintPlayback();
+  els.body.replaceChildren(textEl('p', '', '教材を読み込んでいます…'));
+  try {
+    const resp = await MB.read(`data/lesson-${String(n).padStart(2, '0')}.json`, {cache:'no-cache'});
+    if (!resp.ok) throw Error('HTTP ' + resp.status);
+    const data = await resp.json();
+    const styles = await officialEmphasis;
+    if (request !== lessonRequest) return false;
+    lessonEmphasis = styles[n] || {};
+    window.scrollTo({top:0, behavior:'instant'});
+    savedViewport = window.scrollY;
+    viewportChanged = false;
+    currentData = data;
+    render();
+    if (remember === 'navigation') save.resumeLesson = n;
+    if (remember) savePosition(null, null);
+    if (remember === 'navigation') recordStudy(false);
+    return true;
+  } catch (e) {
+    if (request !== lessonRequest) return false;
+    els.body.replaceChildren(textEl('p', '', '教材の読み込みに失敗しました：' + e.message));
+    return false;
+  }
+}
+
+async function resume() {
+  if (Number.isInteger(save.resumeLesson) && save.resumeLesson >= 0 && save.resumeLesson <= 41) {
+    await chooseLesson(save.resumeLesson);
+    return;
+  }
+  const completed = latestCompletion();
+  if (completed) {
+    if ((currentLesson !== completed.lesson || !currentData) && !await chooseLesson(completed.lesson)) return;
+    if (els.plain.checked) {
+      els.plain.checked = false;
+      render();
+    }
+    const uid = completed.uid || currentData.blocks.find(
+      block => block.kind === 'question' && block.id === completed.id
+    )?.uid;
+    const card = uid && document.getElementById('item-' + encodeURIComponent(uid));
+    if (card) {
+      els.body.querySelector('.questionCard.current')?.classList.remove('current');
+      card.classList.add('current');
+      card.scrollIntoView({block:'start', behavior:'instant'});
+      clearTimeout(scrollTimeout);
+      savedViewport = window.scrollY;
+      viewportChanged = false;
+      return;
+    }
+  }
+  const last = {...save.last};
+  if ((currentLesson !== last.lesson || !currentData) && !await chooseLesson(last.lesson)) return;
+  els.plain.checked = !!last.plain;
+  render();
+  const el = last.item && document.getElementById('item-' + encodeURIComponent(last.item));
+  if (el && last.anchor !== false) {
+    const panel = el.closest('details');
+    if (panel) panel.open = true;
+    el.scrollIntoView({block:'start', behavior:'instant'});
+  } else {
+    window.scrollTo({top:last.scrollY || 0, behavior:'instant'});
+  }
+  savedViewport = window.scrollY;
+  viewportChanged = false;
+  if (!last.audio) return;
+  audioAction++;
+  endTen();
+  els.player.pause();
+  currentAudio = audioAliases[last.audio] || last.audio;
+  selectedAudio = {file:currentAudio, uid:last.item, mode:currentAudio.endsWith('r.mp3') ? 'practice' : 'normal'};
+  placeAudioStatus();
+  try {
+    await loadAudio(currentAudio, false, last.seconds);
+  } catch {
+    els.audioStatus.textContent = '前回の音声を読み込めませんでした。設問の再生ボタンをお試しください。';
+  }
+}
+
+function saveOnExit() {
+  clearTimeout(scrollTimeout);
+  saveViewport();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveOnExit();
+});
+window.addEventListener('pagehide', saveOnExit);
+window.addEventListener('scroll', () => {
+  if (!currentData || window.scrollY === savedViewport) return;
+  viewportChanged = true;
+  clearTimeout(scrollTimeout);
+  scrollTimeout = setTimeout(saveViewport, 350);
+}, {passive:true});
+function saveAudioTime() {
+  if (els.player.src !== silentAudio && currentAudio && save.last.lesson === currentLesson && save.last.audio === currentAudio) {
+    save.last.seconds = els.player.currentTime || 0;
+    writeStore();
+  }
+}
+let audioSecond = null;
+els.player.addEventListener('timeupdate', () => {
+  const stamp = currentAudio + ':' + Math.floor(els.player.currentTime);
+  if (stamp === audioSecond) return;
+  audioSecond = stamp;
+  saveAudioTime();
+});
+els.player.addEventListener('pause', () => {
+  paintPlayback();
+  saveAudioTime();
+  if (ten?.ready && els.player.paused && !els.player.ended) {
+    ten.paused = true;
+    showTenProgress();
+  }
+});
+els.player.addEventListener('play', () => {
+  paintPlayback();
+  if (ten?.ready) {
+    ten.paused = false;
+    showTenProgress();
+  }
+});
+els.player.addEventListener('ratechange', fixAudioRate);
+let lastRecordedAudioAction = -1;
+els.player.addEventListener('playing', () => {
+  if (!currentAudio || els.player.src === silentAudio || lastRecordedAudioAction === audioAction) return;
+  lastRecordedAudioAction = audioAction;
+  recordStudy();
+});
+window.addEventListener('online', () => void syncReminder());
+els.player.addEventListener('error',()=>{if(els.player.error)els.audioStatus.textContent='MP3の読み込みに失敗しました（コード '+els.player.error.code+'）。サイトの音声ファイル配信設定を確認してください。'});
+els.player.addEventListener('loadedmetadata',() => {
+  if (els.player.src !== silentAudio) els.audioStatus.textContent = '端末保存済み音声';
+});
+els.player.addEventListener('ended', () => {
+  paintPlayback();
+  writeStore();
+  if (!ten?.ready || !els.player.ended || els.player.src === silentAudio) return;
+  if (ten.count === 10) {
+    endTen(true);
+    return;
+  }
+  ten.count++;
+  els.player.currentTime = 0;
+  showTenProgress();
+  void playTen(ten);
+});
+els.resume.addEventListener('click',resume);
+els.select.addEventListener('change',()=>chooseLesson(Number(els.select.value),true));els.allAnswers.addEventListener('change',render);els.plain.addEventListener('change',render);
+$('downloadSave').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(save,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='モゴモゴ進捗_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+$('importSave').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||!d.lessons||!d.last||!Number.isInteger(d.last.lesson))throw Error('形式が違います');clearTimeout(scrollTimeout);viewportChanged=false;save=d;syncedRevision=-1;writeStore();void syncReminder();await chooseLesson(save.last.lesson);await resume();els.saveStatus.textContent='保存した学習記録を読み込みました。';}catch(e){els.saveStatus.textContent='進捗を読み込めませんでした：'+e.message}e.target.value=''});
+async function init(){readStore();try{const res=await MB.read('data/catalog.json');if(!res.ok)throw Error('HTTP '+res.status);catalog=await res.json();for(const l of catalog){const o=document.createElement('option');o.value=l.number;o.textContent=(l.number===0?'準備':`L.${l.number}`)+' '+l.title.replace(/^Lesson\s*\d+[:：\s]*/i,'').replace(/\(\d+\)\s*$/,'');els.select.append(o)}const initLesson=Number.isInteger(save.last.lesson)?save.last.lesson:2;await chooseLesson(initLesson);void syncReminder();els.saveStatus.textContent='進捗はこの端末内に保存されます。';}catch(e){els.body.replaceChildren(textEl('p','','端末の教材データが読み込めません：'+e.message));els.saveStatus.textContent='教材ファイルを再登録してください。'}}
+init();
+})();
