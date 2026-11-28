@@ -21,11 +21,12 @@ jobs:
       - name: Prepare public app shell
         run: |
           mkdir -p public
-          cp index.html app.js library.js style.css manifest.webmanifest icon.svg sw.js .nojekyll public/
+          cp index.html app.js library.js push.js style.css manifest.webmanifest icon.svg sw.js .nojekyll public/
           python -c "import json,base64,pathlib; d=json.load(open('icon-assets.json')); names=['apple-touch-icon.png','mogomogo-icon-192.png','mogomogo-icon-512.png']; assert set(d)==set(names); [(pathlib.Path('public')/n).write_bytes(base64.b64decode(d[n],validate=True)) for n in names]"
           node --check public/app.js
           node --check public/library.js
           node --check public/sw.js
+          node --check public/push.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
