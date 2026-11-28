@@ -18,11 +18,11 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/mogomogo-pwa/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="/mogomogo-pwa/mogomogo-icon-192.png">
 <link rel="stylesheet" href="style.css">
-<title>モゴモゴバスター｜個人学習</title>
+<title>モゴモゴバスター v1.1｜個人学習</title>
 </head>
 <body>
-<section id="setup" style="padding:1rem;max-width:42rem;margin:auto" hidden><h2>教材を登録</h2><p>購入済み教材パックを1回選択すると、全42レッスンと音声を端末内に保存します。</p><input id="pack" type="file" accept=".mbpack,application/octet-stream"><p id="importStatus" role="status"></p><progress id="importProgress" value="0" max="1" style="width:100%"></progress><p id="setupHint"></p><button id="backToStudy" hidden>学習へ戻る</button></section><div id="study" hidden><header class="toolbar">
- <div class="brand"><div class="brandName">モゴモゴバスター</div></div>
+<section id="setup" style="padding:1rem;max-width:42rem;margin:auto" hidden><h2>教材を登録 <span class="small muted" style="font-weight:normal">v1.1</span></h2><p>購入済み教材パックを1回選択すると、全42レッスンと音声を端末内に保存します。</p><input id="pack" type="file" accept=".mbpack,application/octet-stream"><p id="importStatus" role="status"></p><progress id="importProgress" value="0" max="1" style="width:100%"></progress><p id="setupHint"></p><button id="backToStudy" hidden>学習へ戻る</button></section><div id="study" hidden><header class="toolbar">
+ <div class="brand"><div class="brandName">モゴモゴバスター <span class="small muted" style="font-weight:normal;white-space:nowrap">v1.1</span></div></div>
  <button id="resumeTop" class="mini primary" type="button">前回の続き</button>
 </header>
 <main class="page">
@@ -48,7 +48,7 @@
  <div id="audioStatus" class="audioStatus" role="status"></div>
  <section id="lesson" aria-label="教材本文"><p>読み込み中…</p></section>
  <section class="endPanel"><h2>学習記録とバックアップ</h2><p>学習位置・設問の完了・見直しの印・答えの開閉は、Safari内に保存します。通知連携は未設定です。</p><div class="panelButtons"><button id="downloadSave" type="button">進捗を書き出す</button><label class="importBtn">進捗を読み込む<input type="file" id="importSave" accept="application/json,.json" hidden></label></div><p id="saveStatus" class="small muted" role="status"></p><p id="reminderStatus" class="small muted" role="status"></p></section>
- <button id="managePack" type="button">教材の再登録</button><p class="version small muted">独立PWA v1.0 · 2026-11-28</p>
+ <button id="managePack" type="button">教材の再登録</button><p class="version small muted">独立PWA v1.1 · 2026-11-29</p>
 </main>
 <audio id="player" preload="none" playsinline></audio>
 </div><script src="library.js" defer></script>
