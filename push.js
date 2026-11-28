@@ -44,7 +44,7 @@ async function allow(){
  try{
   // Invoke subscribe directly in the button gesture; no asynchronous preflight.
   subscription=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:unb64(pair.publicKey)});
-  status('通知登録済み。次に登録情報をGitHubの非公開Secretに設定してください。');await badge();
+  status('通知登録済み。次に登録情報をGitHubの非公開Secretに設定してください。');
  }catch(_){status('通知の登録に失敗しました。iPhoneの通知設定を確認してください。');}
  finally{working=false;buttons();}
 }
