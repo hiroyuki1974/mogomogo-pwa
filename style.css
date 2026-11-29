@@ -232,7 +232,7 @@ button:disabled { cursor: default; }
 [data-theme="dark"] .official-emphasis[data-highlight="#ffffff"] { background: #ffffff; }
 [data-theme="dark"] .official-emphasis[data-highlight="#66ff99"] { background: #66ff99; }
 
-/* mogomogo-build:v2.1 */
+/* mogomogo-build:v2.2 */
 .toolbarActions{display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .toolbarActions .mini{white-space:nowrap}
 .appSettings{margin-bottom:8px}
@@ -268,3 +268,53 @@ html{scroll-padding-top:calc(var(--toolbar-height,48px) + 6px)}
 /* Prioritize resume on the right edge of the one-row toolbar. */
 .toolbarActions #resumeTop{min-width:56px;height:38px;min-height:38px;padding:3px 8px;font-size:15px;font-weight:850;flex-shrink:0}
 @media(max-width:350px){.toolbarActions #resumeTop{min-width:48px;padding:3px 5px;font-size:14px}.toolbar .brandName{font-size:11px}.toolbar .displayControls select{width:43px}.toolbar #textSize{width:43px}}
+
+/* Go 7: physical UI dimensions inspired by EPUB reader v4.1. Standard mode unchanged. */
+#deviceDisplay{max-width:100%;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--control);padding:5px 8px;font-size:14px;min-height:36px}
+html[data-display="go7"]{font-size:24px;scroll-behavior:auto}
+html[data-display="go7"] body{font-size:22px;line-height:1.55}
+html[data-display="go7"] .page{max-width:1100px;padding:12px 14px 20px}
+html[data-display="go7"] .toolbar{gap:8px;padding:6px 12px;min-height:58px}
+html[data-display="go7"] .toolbar .brandName{font-size:clamp(20px,3.7vw,28px);letter-spacing:-.035em}
+html[data-display="go7"] .toolbar .brandName .small{font-size:13px}
+html[data-display="go7"] .toolbar .displayControls{gap:5px}
+html[data-display="go7"] .toolbar .displayControls select{font-size:17px;height:42px;min-height:42px;width:60px}
+html[data-display="go7"] .toolbar #textSize{width:62px}
+html[data-display="go7"] .toolbarLabel{font-size:18px}
+html[data-display="go7"] .toolbarActions{gap:6px}
+html[data-display="go7"] .toolbarActions #settingsToggle{width:44px;height:44px;min-height:44px;font-size:25px}
+html[data-display="go7"] .toolbarActions #resumeTop{min-width:75px;height:50px;min-height:50px;font-size:20px;padding:4px 10px}
+html[data-display="go7"] .mini{font-size:18px;min-height:45px;padding:5px 10px}
+html[data-display="go7"] .small{font-size:17px}
+html[data-display="go7"] .pickerRow label{font-size:19px}
+html[data-display="go7"] .pickerRow select{font-size:22px;min-height:52px}
+html[data-display="go7"] .progressBg{height:5px}
+html[data-display="go7"] .sectionLinks a{font-size:18px;padding:7px 11px}
+html[data-display="go7"] .settingsRow{font-size:18px;gap:12px}
+html[data-display="go7"] .settingsRow input{width:21px;height:21px;flex-shrink:0}
+html[data-display="go7"] .controlCard,html[data-display="go7"] .questionCard,html[data-display="go7"] .sourceBox,html[data-display="go7"] .endPanel{padding:11px;border-radius:10px}
+html[data-display="go7"] .qNumber{font-size:calc(0.96rem * var(--text-scale))}
+html[data-display="go7"] .questionActions{gap:6px;margin-top:7px}
+html[data-display="go7"] .audioBtn,html[data-display="go7"] .markButton{font-size:18px;height:54px;min-height:54px;white-space:normal;line-height:1.12;padding:3px 4px}
+html[data-display="go7"] .markButton[aria-pressed="true"]::after{font-size:13px}
+html[data-display="go7"] .audioButtons{grid-auto-flow:row;grid-auto-columns:unset;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));justify-content:stretch}
+html[data-display="go7"] .answer summary{font-size:calc(.83rem * var(--text-scale));padding:8px 10px}
+html[data-display="go7"] .audioRow strong,html[data-display="go7"] .endPanel h2{font-size:22px}
+html[data-display="go7"] .endPanel p,html[data-display="go7"] .audioStatus{font-size:18px}
+html[data-display="go7"] .panelButtons button,html[data-display="go7"] .importBtn,html[data-display="go7"] #setup button{font-size:18px;min-height:46px}
+html[data-display="go7"] .appSettings{width:calc(100% - 24px);max-width:1100px}
+html[data-display="go7"] .settingsHeading h2{font-size:24px}
+html[data-display="go7"] .settingsGroup h3,html[data-display="go7"] .settingsGroup summary,html[data-display="go7"] .appSettings #pushPanel summary{font-size:20px}
+html[data-display="go7"] .settingsGroup p,html[data-display="go7"] .appSettings #pushPanel p,html[data-display="go7"] #deviceDisplay{font-size:18px}
+html[data-display="go7"] #deviceDisplay{min-height:46px}
+html[data-display="go7"] .toolbar,html[data-display="go7"] .questionCard,html[data-display="go7"] .appSettings{box-shadow:none}
+html[data-display="go7"]:not([data-theme="dark"]):not([data-theme="sepia"]){--page:#fff;--paper:#fff;--ink:#171717;--sub:#383838;--line:#989898;--control:#f5f5f5;--accent-bg:#fff;--accent:#171717;--accent-line:#737373;--accent-on:#242424;--done:#171717;--review:#171717;--done-bg:#dedede;--review-bg:#e8e8e8;--shadow:transparent}
+@media(max-width:570px){
+ html[data-display="go7"] .toolbar{flex-wrap:wrap;gap:5px;padding:5px 8px}
+ html[data-display="go7"] .toolbar .brand{flex-basis:100%}
+ html[data-display="go7"] .toolbarActions{margin-left:auto}
+ html[data-display="go7"] .page{padding-inline:8px}
+ html[data-display="go7"] .questionActions{grid-template-columns:repeat(6,minmax(0,1fr))}
+ html[data-display="go7"] .questionActions>*{grid-column:span 2}
+ html[data-display="go7"] .questionActions>.markButton{grid-column:span 3}
+}

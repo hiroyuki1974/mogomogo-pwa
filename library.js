@@ -1,5 +1,5 @@
 'use strict';
-/* mogomogo-build:v2.1 */
+/* mogomogo-build:v2.2 */
 const MB=(()=>{
  const DB='mogomogo-independent-v1'; let db,active,activeIndex,external=null;
  const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -49,6 +49,22 @@ const MB=(()=>{
  return {init,read,importPack,mode,externalPermission,reconnect};
 })();
 const $=id=>document.getElementById(id);let hasData=false,appStarted=false;
+function detectDisplay(ua,width,height){
+ if(/palma/i.test(ua))return 'standard';
+ if(/(boox|onyx|go.?7)/i.test(ua))return 'go7';
+ if(/android/i.test(ua)){const w=Math.min(width,height),h=Math.max(width,height);if(w>=450||w/Math.max(1,h)>=.62)return 'go7';}
+ return 'standard';
+}
+const deviceDisplay=$('deviceDisplay'),displayKey='mogomogo-device-display';
+try{const saved=localStorage.getItem(displayKey);if(['auto','standard','go7'].includes(saved))deviceDisplay.value=saved;}catch{}
+function applyDeviceDisplay(){
+ const profile=deviceDisplay.value==='auto'?detectDisplay(navigator.userAgent||'',screen.width||innerWidth,screen.height||innerHeight):deviceDisplay.value;
+ document.documentElement.dataset.display=profile;
+ $('deviceDisplayStatus').textContent='現在：'+(profile==='go7'?'BOOX Go 7（拡大）':'標準表示');
+}
+deviceDisplay.addEventListener('change',()=>{try{localStorage.setItem(displayKey,deviceDisplay.value);}catch{}applyDeviceDisplay();});
+applyDeviceDisplay();
+
 function openSetup(){ $('setup').hidden=false;$('study').hidden=true;$('backToStudy').hidden=!hasData; }
 function study(){ $('setup').hidden=true;$('study').hidden=false;void refreshStorageMode();if(!appStarted){appStarted=true;const s=document.createElement('script');s.src='app.js';document.body.append(s);} }
 $('managePack').onclick=openSetup;$('backToStudy').onclick=study;
