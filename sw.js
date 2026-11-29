@@ -1,10 +1,10 @@
-'use strict';const CACHE='mb-independent-shell-v1.5';const SHELL=['./','./index.html','./app.js','./library.js','./push.js','./style.css','./manifest.webmanifest','./icon.svg','./apple-touch-icon.png','./mogomogo-icon-192.png','./mogomogo-icon-512.png'];
+'use strict';const CACHE='mb-independent-shell-v1.6';const SHELL=['./','./index.html','./app.js','./library.js','./push.js','./style.css','./manifest.webmanifest','./icon.svg','./apple-touch-icon.png','./mogomogo-icon-192.png','./mogomogo-icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(CACHE);
  try{
-  const markers={'./':'v1.5｜個人学習','./index.html':'v1.5｜個人学習','./app.js':'/* mogomogo-build:v1.5 */','./style.css':'/* mogomogo-build:v1.5 */'};
+  const markers={'./':'v1.6｜個人学習','./index.html':'v1.6｜個人学習','./app.js':'/* mogomogo-build:v1.6 */','./style.css':'/* mogomogo-build:v1.6 */'};
   const assets=await Promise.all(SHELL.map(async p=>{
-   const url=new URL(p,self.registration.scope);url.searchParams.set('build','v1.5');
+   const url=new URL(p,self.registration.scope);url.searchParams.set('build','v1.6');
    const response=await fetch(url,{cache:'reload'});
    if(!response.ok)throw Error('Release download failed: '+p);
    if(markers[p]&&!(await response.clone().text()).includes(markers[p]))throw Error('Release version mismatch: '+p);

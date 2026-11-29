@@ -232,7 +232,7 @@ button:disabled { cursor: default; }
 [data-theme="dark"] .official-emphasis[data-highlight="#ffffff"] { background: #ffffff; }
 [data-theme="dark"] .official-emphasis[data-highlight="#66ff99"] { background: #66ff99; }
 
-/* mogomogo-build:v1.5 */
+/* mogomogo-build:v1.6 */
 .toolbarActions{display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .toolbarActions .mini{white-space:nowrap}
 .appSettings{margin-bottom:8px}
@@ -264,3 +264,7 @@ html{scroll-padding-top:calc(var(--toolbar-height,48px) + 6px)}
 .toolbarSrOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:350px){.toolbar{gap:3px}.toolbar .brandName{font-size:11px}.toolbarLabel{display:none}.toolbarActions .mini{font-size:12px;padding:2px 4px}.toolbarActions #settingsToggle{width:28px;font-size:17px}.toolbar .displayControls{gap:2px}}
 .appSettings{top:calc(var(--toolbar-height,48px) + 6px);max-height:calc(100dvh - var(--toolbar-height,48px) - env(safe-area-inset-bottom,0px) - 14px)}
+
+/* Prioritize resume on the right edge of the one-row toolbar. */
+.toolbarActions #resumeTop{min-width:56px;height:38px;min-height:38px;padding:3px 8px;font-size:15px;font-weight:850;flex-shrink:0}
+@media(max-width:350px){.toolbarActions #resumeTop{min-width:48px;padding:3px 5px;font-size:14px}.toolbar .brandName{font-size:10px}.toolbar .displayControls select{width:48px}.toolbar #textSize{width:46px}}
