@@ -232,7 +232,7 @@ button:disabled { cursor: default; }
 [data-theme="dark"] .official-emphasis[data-highlight="#ffffff"] { background: #ffffff; }
 [data-theme="dark"] .official-emphasis[data-highlight="#66ff99"] { background: #66ff99; }
 
-/* mogomogo-build:v2.3 */
+/* mogomogo-build:v2.4 */
 .toolbarActions{display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .toolbarActions .mini{white-space:nowrap}
 .appSettings{margin-bottom:8px}
@@ -318,3 +318,9 @@ html[data-display="go7"]:not([data-theme="dark"]):not([data-theme="sepia"]){--pa
  html[data-display="go7"] .questionActions>*{grid-column:span 2}
  html[data-display="go7"] .questionActions>.markButton{grid-column:span 3}
 }
+
+/* Explicit completion at the end of every lesson and preparation audio group. */
+.lessonEnd .lessonComplete{height:auto;min-height:44px;padding:8px 12px;font-size:14px;white-space:normal}
+.practiceAudio .audioButtons .doneButton{min-width:66px}
+html[data-display="go7"] .lessonEnd .lessonComplete{min-height:54px;font-size:18px;padding:9px 14px}
+html[data-display="go7"] .practiceAudio .audioButtons .doneButton{min-width:0}

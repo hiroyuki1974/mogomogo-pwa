@@ -38,7 +38,7 @@ function latestCompletion() {
   let latest = null;
   for (const [lessonNo, state] of Object.entries(save.lessons)) {
     const lesson = Number(lessonNo);
-    if (!Number.isInteger(lesson) || lesson < 1 || lesson > 41) continue;
+    if (!Number.isInteger(lesson) || lesson < 0 || lesson > 41) continue;
     for (const [id, record] of Object.entries(state?.doneMeta || {})) {
       const order = record?.order;
       if (state.done?.[id] !== true || !Number.isSafeInteger(order) || order < 1) continue;
@@ -48,18 +48,30 @@ function latestCompletion() {
   return latest;
 }
 
-function completeThrough(state, question, index) {
-  const pending = currentData.blocks.slice(0, index + 1)
-    .filter(block => block.kind === 'question' && !state.done[block.id]);
-  if (!pending.length) return false;
-
+const prepCompletionIds=['prep-A-1','prep-B-1','prep-C-1','prep-D-1','prep-A-2','prep-B-2','prep-C-2','prep-D-2'];
+const lessonEndId='@lesson-end';
+function markThrough(state,ids,id,uid,finish=false){
+  const pending=ids.filter(key=>!state.done[key]);
+  if(!pending.length&&(!finish||state.finished===true))return false;
   delete save.resumeLesson;
-  const counter = Number.isSafeInteger(save.completionCounter) ? save.completionCounter : 0;
-  save.completionCounter = Math.max(counter, latestCompletion()?.order || 0) + 1;
-  for (const block of pending) state.done[block.id] = true;
-  state.doneMeta ||= {};
-  state.doneMeta[question.id] = {uid:question.uid, order:save.completionCounter};
+  const counter=Number.isSafeInteger(save.completionCounter)?save.completionCounter:0;
+  save.completionCounter=Math.max(counter,latestCompletion()?.order||0)+1;
+  for(const key of pending)state.done[key]=true;
+  if(finish){state.finished=true;state.done[lessonEndId]=true;}
+  state.doneMeta||={};
+  state.doneMeta[id]={uid,order:save.completionCounter};
   return true;
+}
+function completeThrough(state,question,index){
+  return markThrough(state,currentData.blocks.slice(0,index+1).filter(block=>block.kind==='question').map(block=>block.id),question.id,question.uid);
+}
+function completePrep(state,uid){
+  const i=prepCompletionIds.indexOf(uid);
+  return i>=0&&markThrough(state,prepCompletionIds.slice(0,i+1),uid,uid);
+}
+function completeLesson(state){
+  const ids=currentLesson===0?prepCompletionIds:currentData.blocks.filter(b=>b.kind==='question').map(b=>b.id);
+  return markThrough(state,ids,lessonEndId,'lesson-end',true);
 }
 
 let reminderIndex;
@@ -338,7 +350,7 @@ function renderAudioBtns(parent,entry,audioIsRepeat = false) {
   if (!entry.audio && !entry.repeat) buttons.append(textEl('span','small muted','対応音声なし'));
   parent.append(buttons);
 }
-function progress(){if(!currentData)return;const qs=currentData.blocks.filter(x=>x.kind==='question');const state=lessonState(currentLesson);const done=qs.filter(x=>state.done[x.id]).length;els.stats.textContent=`${done} / ${qs.length} 問を完了　・　見直し ${qs.filter(x=>state.review[x.id]).length} 問`;els.progress.style.width=qs.length?`${done/qs.length*100}%`:'0%'}
+function progress(){if(!currentData)return;const state=lessonState(currentLesson);const prep=currentLesson===0;const ids=prep?prepCompletionIds:currentData.blocks.filter(x=>x.kind==='question').map(x=>x.id);const done=ids.filter(id=>state.done[id]).length;els.stats.textContent=prep?`${done} / ${ids.length} 音声を完了`:`${done} / ${ids.length} 問を完了　・　見直し ${ids.filter(id=>state.review[id]).length} 問`;if(state.finished)els.stats.textContent+='　・　レッスン完了';els.progress.style.width=ids.length?`${done/ids.length*100}%`:(state.finished?'100%':'0%')}
 const majorSectionLabels = new Map([
   ['EXAMPLES','EXAMPLES'],
   ['解説','解説'],
@@ -403,7 +415,12 @@ function paintCompletion(control,state) {
   const done = !!state.done[control.dataset.question];
   control.setAttribute('aria-pressed',String(done));
   control.setAttribute('aria-label','ここまで完了');
-  control.replaceChildren('ここまで', textEl('br'), '完了');
+  if(control.classList.contains('lessonComplete'))control.textContent=done?'✓ ここまで完了':'ここまで完了';
+  else control.replaceChildren('ここまで', textEl('br'), '完了');
+}
+function refreshCompletion(state,uid){
+ for(const control of els.body.querySelectorAll('.doneButton'))paintCompletion(control,state);
+ progress();savePosition(uid);recordStudy();
 }
 
 function questionBlock(b,index) {
@@ -420,12 +437,7 @@ function questionBlock(b,index) {
   appendTrackButtons(actions,b,false,true);
   const doneBtn = button('', 'markButton doneButton', () => {
     if (!completeThrough(state,b,index)) return;
-    for (const control of els.body.querySelectorAll('.doneButton')) {
-      paintCompletion(control,state);
-    }
-    progress();
-    savePosition(b.uid);
-    recordStudy();
+    refreshCompletion(state,b.uid);
   });
   doneBtn.dataset.question = b.id;
   paintCompletion(doneBtn,state);
@@ -494,6 +506,12 @@ function lessonText(text, className, practiceAudio, key) {
     controls.setAttribute('role', 'group');
     controls.setAttribute('aria-label', `[${label}] の音声`);
     renderAudioBtns(controls, {id:`[${label}]`, uid, audio:track.audio, repeat:track.repeat});
+    if(currentLesson===0){
+      const state=lessonState(0);
+      const complete=button('','markButton doneButton',()=>{if(completePrep(state,uid))refreshCompletion(state,uid);});
+      complete.dataset.question=uid;paintCompletion(complete,state);
+      controls.querySelector('.audioButtons').append(complete);
+    }
     block.append(controls);
     start = end;
   }
@@ -504,6 +522,10 @@ function lessonText(text, className, practiceAudio, key) {
 function renderLessonEnd() {
   const end = textEl('nav','lessonNavigation lessonEnd');
   end.setAttribute('aria-label','レッスン末尾');
+  end.id='item-lesson-end';end.dataset.item='lesson-end';
+  const state=lessonState(currentLesson);
+  const complete=button('','mini markButton doneButton lessonComplete',()=>{if(completeLesson(state))refreshCompletion(state,'lesson-end');});
+  complete.dataset.question=lessonEndId;paintCompletion(complete,state);end.append(complete);
   if (currentLesson < 41) {
     end.append(button('次のレッスンへ →','mini primary',
       () => chooseLesson(currentLesson + 1,'navigation')));
@@ -705,7 +727,7 @@ async function init(){readStore();try{const res=await MB.read('data/catalog.json
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification')void resume();});
 init();
 
-/* mogomogo-build:v2.3 */
+/* mogomogo-build:v2.4 */
 {
  const panel=$('appSettings'),toggle=$('settingsToggle'),close=$('settingsClose'),button=$('checkAppUpdate'),status=$('appUpdateStatus');
  const toolbar=document.querySelector('.toolbar');
