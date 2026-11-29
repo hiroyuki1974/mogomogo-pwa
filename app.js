@@ -300,7 +300,7 @@ async function audioPlay(file, id, isRepeat, uid, tenTimes = false) {
     if (action !== audioAction || error.name === 'AbortError') return;
     if (session === ten && session) endTen();
     paintPlayback();
-    els.audioStatus.textContent = error.name === 'NotAllowedError'
+    els.audioStatus.textContent = error.name === 'ExternalAudioError' ? error.message : error.name === 'NotAllowedError'
       ? '音声ボタンをもう一度タップすると再生します。'
       : '音声を再生できませんでした。もう一度タップしてください。';
   }
@@ -626,8 +626,8 @@ async function resume() {
   placeAudioStatus();
   try {
     await loadAudio(currentAudio, false, last.seconds);
-  } catch {
-    els.audioStatus.textContent = '前回の音声を読み込めませんでした。設問の再生ボタンをお試しください。';
+  } catch (error) {
+    els.audioStatus.textContent = error.name==='ExternalAudioError'?error.message:'前回の音声を読み込めませんでした。設問の再生ボタンをお試しください。';
   }
 }
 
@@ -703,7 +703,7 @@ async function init(){readStore();try{const res=await MB.read('data/catalog.json
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification')void resume();});
 init();
 
-/* mogomogo-build:v1.9 */
+/* mogomogo-build:v2.0 */
 {
  const panel=$('appSettings'),toggle=$('settingsToggle'),close=$('settingsClose'),button=$('checkAppUpdate'),status=$('appUpdateStatus');
  const toolbar=document.querySelector('.toolbar');

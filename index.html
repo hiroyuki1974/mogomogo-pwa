@@ -18,11 +18,11 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/mogomogo-pwa/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="/mogomogo-pwa/mogomogo-icon-192.png">
 <link rel="stylesheet" href="style.css">
-<title>モゴモゴバスター v1.9｜個人学習</title>
+<title>モゴモゴバスター v2.0｜個人学習</title>
 </head>
 <body>
-<section id="setup" style="padding:1rem;max-width:42rem;margin:auto" hidden><h2>教材を登録 <span class="small muted" style="font-weight:normal">v1.9</span></h2><p>購入済み教材パックを1回選択すると、全42レッスンと音声を端末内に保存します。</p><input id="pack" type="file" accept=".mbpack,application/octet-stream"><p id="importStatus" role="status"></p><progress id="importProgress" value="0" max="1" style="width:100%"></progress><p id="setupHint"></p><button id="backToStudy" hidden>学習へ戻る</button></section><div id="study" hidden><header class="toolbar">
- <div class="brand"><div class="brandName">モゴモゴバスター <span class="small muted" style="font-weight:normal;white-space:nowrap">v1.9</span></div></div>
+<section id="setup" style="padding:1rem;max-width:42rem;margin:auto" hidden><h2>教材を登録 <span class="small muted" style="font-weight:normal">v2.0</span></h2><p>購入済み教材パックを登録してください。</p><label for="pack">本体に教材・音声を保存（従来方式）</label><br><input id="pack" type="file" accept=".mbpack,application/octet-stream"><div id="externalSetup" hidden style="margin-top:1rem"><p>外部メモリ方式（BOOXなど）：microSDカード上の教材パックを指定すると、教材本文のみ本体に保存し、音声はパックから直接再生します。</p><button id="chooseExternal" type="button">外部メモリの教材パックを指定</button><p class="small muted">カード上のファイルは移動・削除しないでください。</p></div><p id="importStatus" role="status"></p><progress id="importProgress" value="0" max="1" style="width:100%"></progress><p id="setupHint"></p><button id="backToStudy" hidden>学習へ戻る</button></section><div id="study" hidden><header class="toolbar">
+ <div class="brand"><div class="brandName">モゴモゴバスター <span class="small muted" style="font-weight:normal;white-space:nowrap">v2.0</span></div></div>
 
   <div class="displayControls">
    <label for="themeSelect"><span class="toolbarLabel" aria-hidden="true">◐</span><span class="toolbarSrOnly">背景</span>
@@ -41,12 +41,12 @@
 <main class="page">
  <section id="appSettings" class="controlCard appSettings" aria-label="設定" hidden>
   <div class="settingsHeading"><h2>設定</h2><button id="settingsClose" class="mini" type="button">閉じる</button></div>
-  <section class="settingsGroup"><h3>アプリ更新</h3><button id="checkAppUpdate" class="mini" type="button">最新版を確認・更新する</button><p id="appUpdateStatus" class="small muted" role="status">現在 v1.9</p></section>
+  <section class="settingsGroup"><h3>アプリ更新</h3><button id="checkAppUpdate" class="mini" type="button">最新版を確認・更新する</button><p id="appUpdateStatus" class="small muted" role="status">現在 v2.0</p></section>
   <details id="pushPanel" style="margin-top:8px"><summary class="small" style="font-weight:700">通知設定（毎朝3:00送信）</summary>
 <p id="pushState" class="small muted" role="status">通知設定を確認しています…</p>
 <div class="panelButtons"><button id="pushPrepare" type="button" disabled>通知を準備</button><button id="pushAllow" type="button" hidden>通知を許可</button><button id="pushCopy" type="button" hidden>登録情報をコピー</button><button id="pushStop" type="button" hidden>通知停止</button></div>
 <div id="pushHelp" hidden class="small"><p>コピーした情報は GitHub の非公開 Secret にだけ貼り付けてください。名前：<strong>MOGOMOGO_PUSH_CONFIG</strong></p><p><a href="https://github.com/hiroyuki1974/mogomogo-pwa/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer">Secret登録画面</a>　<a href="https://github.com/hiroyuki1974/mogomogo-pwa/actions/workflows/mogomogo-push.yml" target="_blank" rel="noopener noreferrer">試験通知画面</a></p></div></details>
-  <details class="settingsGroup"><summary>教材データ管理</summary><p class="small muted">購入済み教材・音声は端末内に保存されています。通常のアプリ更新では再登録は不要です。</p><button id="managePack" class="mini" type="button">教材の再登録</button></details>
+  <details class="settingsGroup"><summary>教材データ管理</summary><p id="storageMode" class="small muted">保存方式を確認しています…</p><p id="externalStatus" class="small muted" role="status" hidden></p><button id="reconnectExternal" class="mini" type="button" hidden>外部メモリへのアクセスを許可</button><p class="small muted">通常のアプリ更新では再登録は不要です。</p><button id="managePack" class="mini" type="button">教材の再登録・保存方式変更</button></details>
   <details class="settingsGroup"><summary>学習記録とバックアップ</summary><p>学習位置・設問の完了・見直しの印・答えの開閉は、Safari内に保存します。</p><div class="panelButtons"><button id="downloadSave" type="button">進捗を書き出す</button><label class="importBtn">進捗を読み込む<input type="file" id="importSave" accept="application/json,.json" hidden></label></div><p id="saveStatus" class="small muted" role="status"></p><p id="reminderStatus" class="small muted" role="status"></p></details>
  </section>
  <section id="lessonPicker" class="controlCard" aria-label="レッスン選択">
@@ -61,7 +61,7 @@
  <div id="audioStatus" class="audioStatus" role="status"></div>
  <section id="lesson" aria-label="教材本文"><p>読み込み中…</p></section>
 
-<p class="version small muted">独立PWA v1.9 · 2026-11-29</p>
+<p class="version small muted">独立PWA v2.0 · 2026-11-29</p>
 </main>
 <audio id="player" preload="none" playsinline></audio>
 </div><script src="library.js" defer></script><script src="push.js" defer></script>
