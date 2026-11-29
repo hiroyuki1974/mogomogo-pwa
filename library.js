@@ -1,5 +1,5 @@
 'use strict';
-/* mogomogo-build:v2.2 */
+/* mogomogo-build:v2.3 */
 const MB=(()=>{
  const DB='mogomogo-independent-v1'; let db,active,activeIndex,external=null;
  const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -8,19 +8,40 @@ const MB=(()=>{
  async function get(store,key){return req((await open()).transaction(store).objectStore(store).get(key));}
  async function init(){active=await get('meta','active');activeIndex=active?await get('files',active+':@index'):null;external=active?await get('meta','external'):null;if(external?.generation!==active)external=null;return active;}
  async function digest(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');}
- function externalError(){const e=Error('外部メモリの音声を読み込めません。設定 → 教材データ管理でアクセスを許可し、カード上の教材パックを確認してください。');e.name='ExternalAudioError';return e;}
+ function externalError(reason='ファイルを読み込めません'){const e=Error('外部メモリ：'+reason+'。再生ボタンからアクセスを許可してください。解消しない場合は設定 → 教材データ管理 → 教材パックを再指定。');e.name='ExternalAudioError';return e;}
  async function externalPermission(){if(!external)return 'internal';try{return await external.handle.queryPermission({mode:'read'});}catch{return 'denied';}}
- async function reconnect(){if(!external)return false;const permission=await external.handle.requestPermission({mode:'read'});if(permission!=='granted')return false;const file=await external.handle.getFile();if(file.size!==external.size||file.lastModified!==external.lastModified)throw externalError();return true;}
+ // Call directly from a user gesture. Do not await queryPermission before requesting.
+ async function authorizeAudio(){
+  if(!external)return true;
+  try{const p=await external.handle.requestPermission({mode:'read'});if(p!=='granted')throw externalError('アクセスが許可されていません');return true;}
+  catch(e){if(e.name==='ExternalAudioError')throw e;throw externalError('アクセス許可を取得できません（'+(e.name||'Error')+'）');}
+ }
+ async function checkedFile(){let f;try{f=await external.handle.getFile();}catch(e){throw externalError('カード上のファイルを開けません（'+(e.name||'Error')+'）');}if(f.size!==external.size)throw externalError('教材パックの容量が違います');return f;}
+ async function reconnect(){if(!external)return false;await authorizeAudio();await checkedFile();return true;}
+ async function relink(handle){
+  if(!external)throw Error('外部メモリ方式ではありません');
+  const current=external,f=await handle.getFile();if(f.size!==current.size)throw Error('教材パックの容量が違います');
+  const h=await f.slice(0,12).arrayBuffer();if(h.byteLength!==12||new TextDecoder().decode(h.slice(0,8))!=='MBPACK1\n')throw Error('教材パックの形式が違います');
+  const n=new DataView(h).getUint32(8,true);if(n<1||n>2000000||12+n!==current.start)throw Error('異なる教材パックです');
+  const m=JSON.parse(await f.slice(12,12+n).text());
+  if(m.version!==1||!Array.isArray(m.entries)||m.entries.length!==1737)throw Error('異なる教材パックです');
+  const audio=m.entries.filter(x=>typeof x.path==='string'&&x.path.startsWith('audio/')), keys=Object.keys(current.entries),seen=new Set();
+  if(audio.length!==keys.length)throw Error('音声件数が違います');
+  for(const x of audio){const prev=current.entries[x.path];if(seen.has(x.path)||!prev||prev.offset!==x.offset||prev.size!==x.size||prev.sha256!==x.sha256)throw Error('異なる音声パックです');seen.add(x.path);}
+  const next={...current,handle,lastModified:f.lastModified};
+  if(external!==current)throw Error('教材が切り替わりました');
+  const d=await open(),t=d.transaction('meta','readwrite'),p=done(t);t.objectStore('meta').put(next,'external');await p;external=next;
+  return true;
+ }
  function mode(){return external?'external':'internal';}
- async function readExternal(p){try{
+ async function readExternal(p){
   const x=external.entries[p];if(!x)return new Response(null,{status:404});
-  if(await externalPermission()!=='granted')throw externalError();
-  const file=await external.handle.getFile();
-  if(file.size!==external.size||file.lastModified!==external.lastModified)throw externalError();
-  const bytes=await file.slice(external.start+x.offset,external.start+x.offset+x.size).arrayBuffer();
-  if(bytes.byteLength!==x.size||await digest(bytes)!==x.sha256)throw externalError();
+  if(await externalPermission()!=='granted')throw externalError('アクセス許可が必要です');
+  const file=await checkedFile();let bytes;
+  try{bytes=await file.slice(external.start+x.offset,external.start+x.offset+x.size).arrayBuffer();}catch(e){throw externalError('音声の読み込みに失敗しました（'+(e.name||'Error')+'）');}
+  if(bytes.byteLength!==x.size||await digest(bytes)!==x.sha256)throw externalError('音声の整合性が一致しません');
   return new Response(bytes,{headers:{'Content-Type':'audio/mpeg'}});
- }catch{throw externalError();}}
+ }
  async function read(path){const p=decodeURIComponent(path);if(!active||! /^(data\/[^/]+\.json|audio\/[^/]+\.mp3)$/.test(p))return new Response(null,{status:404});if(external&&p.startsWith('audio/'))return readExternal(p);let b;if(activeIndex){const x=activeIndex[p];if(x){const chunk=await get('files',active+':@chunk:'+x[0]);if(chunk instanceof Blob)b=chunk.slice(x[1],x[1]+x[2],p.startsWith('audio/')?'audio/mpeg':'application/json');}}else b=await get('files',active+':'+p);return b instanceof Blob?new Response(b,{headers:{'Content-Type':p.startsWith('audio/')?'audio/mpeg':'application/json'}}):new Response(null,{status:404});}
  async function clearGeneration(g){if(!g)return;const d=await open();const t=d.transaction('files','readwrite');const completed=done(t);t.objectStore('files').delete(IDBKeyRange.bound(g+':',g+':\uffff'));await completed;}
  async function importPack(f,progress,handle=null){
@@ -46,7 +67,7 @@ const MB=(()=>{
    let t=d.transaction('meta','readwrite'),p=done(t);t.objectStore('meta').put(g,'active');if(nextExternal)t.objectStore('meta').put(nextExternal,'external');else t.objectStore('meta').delete('external');t.objectStore('meta').delete('staging');await p;active=g;activeIndex=index;external=nextExternal;try{await clearGeneration(old)}catch{};
   }catch(e){try{await clearGeneration(g)}catch{};throw e;}
  }
- return {init,read,importPack,mode,externalPermission,reconnect};
+ return {init,read,importPack,mode,externalPermission,reconnect,authorizeAudio,relink};
 })();
 const $=id=>document.getElementById(id);let hasData=false,appStarted=false;
 function detectDisplay(ua,width,height){
@@ -71,10 +92,11 @@ $('managePack').onclick=openSetup;$('backToStudy').onclick=study;
 $('externalSetup').hidden=typeof window.showOpenFilePicker!=='function';
 async function refreshStorageMode(){
  const ext=MB.mode()==='external';$('storageMode').textContent=ext?'保存方式：外部メモリ（本文のみ本体保存）':'保存方式：本体に教材・音声を保存';
- $('reconnectExternal').hidden=!ext;$('externalStatus').hidden=!ext;
+ $('reconnectExternal').hidden=!ext;$('relinkExternal').hidden=!ext||typeof window.showOpenFilePicker!=='function';$('externalStatus').hidden=!ext;
  if(ext)$('externalStatus').textContent=await MB.externalPermission()==='granted'?'外部メモリのアクセス許可あり（再生時にファイルを確認します）':'外部メモリへのアクセス許可が必要です。';
 }
 $('reconnectExternal').onclick=async()=>{try{const ok=await MB.reconnect();$('externalStatus').textContent=ok?'外部メモリに接続しました。音声ボタンから再生してください。':'アクセスが許可されませんでした。';}catch(e){$('externalStatus').textContent=e.message;}};
+$('relinkExternal').onclick=async()=>{try{const [handle]=await window.showOpenFilePicker({multiple:false});if(handle){await MB.relink(handle);$('externalStatus').textContent='外部メモリを再接続しました。教材・進捗の再登録は不要です。';}}catch(e){if(e.name!=='AbortError')$('externalStatus').textContent='再接続失敗：'+e.message;}};
 let importing=false;
 async function registerPack(f,handle=null){
  if(importing)return;importing=true;$('pack').disabled=true;$('chooseExternal').disabled=true;$('backToStudy').disabled=true;

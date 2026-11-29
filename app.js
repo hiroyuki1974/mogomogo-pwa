@@ -156,6 +156,8 @@ async function loadAudio(file, fromTap, seconds = 0) {
       els.player.src = silentAudio;
       els.player.play().catch(() => {});
     }
+    if(fromTap && MB.mode()==='external')await MB.authorizeAudio();
+    if(request!==audioRequest)return false;
     const response = await MB.read(path);
     if (request !== audioRequest) return false;
     if (!response.ok || !response.headers.get('Content-Type')?.includes('audio/mpeg')) {
@@ -703,7 +705,7 @@ async function init(){readStore();try{const res=await MB.read('data/catalog.json
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification')void resume();});
 init();
 
-/* mogomogo-build:v2.2 */
+/* mogomogo-build:v2.3 */
 {
  const panel=$('appSettings'),toggle=$('settingsToggle'),close=$('settingsClose'),button=$('checkAppUpdate'),status=$('appUpdateStatus');
  const toolbar=document.querySelector('.toolbar');
