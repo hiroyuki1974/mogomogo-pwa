@@ -707,10 +707,15 @@ async function init(){readStore();try{const res=await MB.read('data/catalog.json
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification')void resume();});
 init();
 
-/* mogomogo-build:v1.3 */
+/* mogomogo-build:v1.4 */
 {
  const panel=$('appSettings'),toggle=$('settingsToggle'),close=$('settingsClose'),button=$('checkAppUpdate'),status=$('appUpdateStatus');
- function showSettings(open){panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}
+ const toolbar=document.querySelector('.toolbar');
+ function syncToolbarHeight(){const height=toolbar.getBoundingClientRect().height;if(height>0)document.documentElement.style.setProperty('--toolbar-height',Math.ceil(height)+'px');}
+ syncToolbarHeight();
+ if(typeof ResizeObserver!=='undefined')new ResizeObserver(syncToolbarHeight).observe(toolbar);
+ window.addEventListener('resize',syncToolbarHeight);
+ function showSettings(open){syncToolbarHeight();panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}
  toggle.addEventListener('click',()=>showSettings(panel.hidden));
  close.addEventListener('click',()=>{showSettings(false);toggle.focus();});
  function waitForActivation(worker){

@@ -232,7 +232,7 @@ button:disabled { cursor: default; }
 [data-theme="dark"] .official-emphasis[data-highlight="#ffffff"] { background: #ffffff; }
 [data-theme="dark"] .official-emphasis[data-highlight="#66ff99"] { background: #66ff99; }
 
-/* mogomogo-build:v1.3 */
+/* mogomogo-build:v1.4 */
 .toolbarActions{display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .toolbarActions .mini{white-space:nowrap}
 .appSettings{margin-bottom:8px}
@@ -246,3 +246,11 @@ button:disabled { cursor: default; }
 @media(max-width:390px){.toolbarActions{gap:3px}.toolbarActions .mini{font-size:12px;padding:6px}.brandName{font-size:14px}}
 
 .appSettings{position:fixed;z-index:21;top:calc(env(safe-area-inset-top,0px) + 64px);left:50%;transform:translateX(-50%);width:calc(100% - 20px);max-width:650px;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 80px);overflow:auto;box-shadow:0 6px 24px var(--shadow);box-sizing:border-box}
+
+/* Compact two-row sticky controls; settings remain directly below toolbar. */
+html{scroll-padding-top:calc(var(--toolbar-height,96px) + 6px)}
+.toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:3px}
+.toolbar .displayControls{grid-column:1/-1;display:flex;justify-content:flex-start;align-items:center;gap:6px 12px;margin:0;padding:0;flex-wrap:wrap}
+.toolbar .displayControls label{font-size:12px;gap:4px;white-space:nowrap}
+.toolbar .displayControls select{min-height:30px;padding:3px 6px;min-width:64px;font-size:16px}
+.appSettings{top:calc(var(--toolbar-height,96px) + 6px);max-height:calc(100dvh - var(--toolbar-height,96px) - env(safe-area-inset-bottom,0px) - 14px)}
