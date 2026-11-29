@@ -232,7 +232,7 @@ button:disabled { cursor: default; }
 [data-theme="dark"] .official-emphasis[data-highlight="#ffffff"] { background: #ffffff; }
 [data-theme="dark"] .official-emphasis[data-highlight="#66ff99"] { background: #66ff99; }
 
-/* mogomogo-build:v1.6 */
+/* mogomogo-build:v1.7 */
 .toolbarActions{display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .toolbarActions .mini{white-space:nowrap}
 .appSettings{margin-bottom:8px}
@@ -251,7 +251,7 @@ button:disabled { cursor: default; }
 html{scroll-padding-top:calc(var(--toolbar-height,48px) + 6px)}
 .toolbar{display:flex;flex-wrap:nowrap;gap:4px;justify-content:flex-start;padding:3px max(6px,env(safe-area-inset-right)) 3px max(6px,env(safe-area-inset-left));min-height:40px}
 .toolbar .brand{flex:1 1 auto;min-width:0}
-.toolbar .brandName{white-space:nowrap;overflow-wrap:normal;font-size:clamp(12px,3.2vw,16px);letter-spacing:-.035em}
+.toolbar .brandName{white-space:nowrap;overflow-wrap:normal;font-size:clamp(13px,3.6vw,18px);letter-spacing:-.035em}
 .toolbar .brandName .small{font-size:10px;letter-spacing:0}
 .toolbarActions{flex:0 0 auto;flex-wrap:nowrap;gap:3px}
 .toolbarActions .mini{height:32px;min-height:32px;padding:3px 5px;line-height:1;white-space:nowrap;font-size:13px}
@@ -267,4 +267,4 @@ html{scroll-padding-top:calc(var(--toolbar-height,48px) + 6px)}
 
 /* Prioritize resume on the right edge of the one-row toolbar. */
 .toolbarActions #resumeTop{min-width:56px;height:38px;min-height:38px;padding:3px 8px;font-size:15px;font-weight:850;flex-shrink:0}
-@media(max-width:350px){.toolbarActions #resumeTop{min-width:48px;padding:3px 5px;font-size:14px}.toolbar .brandName{font-size:10px}.toolbar .displayControls select{width:48px}.toolbar #textSize{width:46px}}
+@media(max-width:350px){.toolbarActions #resumeTop{min-width:48px;padding:3px 5px;font-size:14px}.toolbar .brandName{font-size:11px}.toolbar .displayControls select{width:48px}.toolbar #textSize{width:46px}}
