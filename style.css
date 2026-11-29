@@ -231,3 +231,18 @@ button:disabled { cursor: default; }
 [data-theme="dark"] .official-emphasis[data-highlight="#00ffff"] { background: #00ffff; }
 [data-theme="dark"] .official-emphasis[data-highlight="#ffffff"] { background: #ffffff; }
 [data-theme="dark"] .official-emphasis[data-highlight="#66ff99"] { background: #66ff99; }
+
+/* mogomogo-build:v1.3 */
+.toolbarActions{display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
+.toolbarActions .mini{white-space:nowrap}
+.appSettings{margin-bottom:8px}
+.appSettings[hidden]{display:none!important}
+.settingsHeading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.settingsHeading h2{font-size:17px;margin:0}
+.settingsGroup,.appSettings #pushPanel{border-top:1px solid var(--line);padding:9px 0 3px;margin-top:6px}
+.settingsGroup h3{font-size:14px;margin:0 0 6px}
+.settingsGroup summary,.appSettings #pushPanel summary{font-size:14px;font-weight:700;cursor:pointer}
+.settingsGroup p,.appSettings #pushPanel p{font-size:13px;margin:5px 0}
+@media(max-width:390px){.toolbarActions{gap:3px}.toolbarActions .mini{font-size:12px;padding:6px}.brandName{font-size:14px}}
+
+.appSettings{position:fixed;z-index:21;top:calc(env(safe-area-inset-top,0px) + 64px);left:50%;transform:translateX(-50%);width:calc(100% - 20px);max-width:650px;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 80px);overflow:auto;box-shadow:0 6px 24px var(--shadow);box-sizing:border-box}

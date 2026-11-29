@@ -85,7 +85,7 @@ function nextStudyTarget(completed, questionIndex) {
   return null;
 }
 
-async function syncReminder() { $('reminderStatus').textContent='学習記録は端末内に保存されます。通知設定は画面上部から変更できます。'; }
+async function syncReminder() { $('reminderStatus').textContent='学習記録は端末内に保存されます。通知設定は「設定」から変更できます。'; }
 
 function recordStudy(isStudy = true) {
   const revision = Math.max(Date.now(),(save.reminderRevision || 0) + 1);
@@ -706,4 +706,37 @@ $('importSave').addEventListener('change',async e=>{const f=e.target.files?.[0];
 async function init(){readStore();try{const res=await MB.read('data/catalog.json');if(!res.ok)throw Error('HTTP '+res.status);catalog=await res.json();for(const l of catalog){const o=document.createElement('option');o.value=l.number;o.textContent=(l.number===0?'準備':`L.${l.number}`)+' '+l.title.replace(/^Lesson\s*\d+[:：\s]*/i,'').replace(/\(\d+\)\s*$/,'');els.select.append(o)}const initLesson=Number.isInteger(save.last.lesson)?save.last.lesson:2;await chooseLesson(initLesson);if(new URL(location.href).searchParams.has('reminder'))await resume();void syncReminder();els.saveStatus.textContent='進捗はこの端末内に保存されます。';}catch(e){els.body.replaceChildren(textEl('p','','端末の教材データが読み込めません：'+e.message));els.saveStatus.textContent='教材ファイルを再登録してください。'}}
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification')void resume();});
 init();
+
+/* mogomogo-build:v1.3 */
+{
+ const panel=$('appSettings'),toggle=$('settingsToggle'),close=$('settingsClose'),button=$('checkAppUpdate'),status=$('appUpdateStatus');
+ function showSettings(open){panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}
+ toggle.addEventListener('click',()=>showSettings(panel.hidden));
+ close.addEventListener('click',()=>{showSettings(false);toggle.focus();});
+ function waitForActivation(worker){
+  if(!worker||worker.state==='activated')return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+   let timer;
+   const finish=err=>{clearTimeout(timer);worker.removeEventListener('statechange',check);err?reject(err):resolve();};
+   function check(){if(worker.state==='activated')finish();else if(worker.state==='redundant')finish(new Error('更新の取得に失敗しました'));}
+   timer=setTimeout(()=>finish(new Error('更新処理が完了しませんでした。再度お試しください')),45000);
+   worker.addEventListener('statechange',check);check();
+  });
+ }
+ button.addEventListener('click',async()=>{
+  if(!navigator.onLine){status.textContent='オンラインに接続してから更新してください。';return;}
+  button.disabled=true;status.textContent='最新版を確認しています…';
+  try{
+   if(!navigator.serviceWorker)throw new Error('この環境はアプリ更新に対応していません');
+   const reg=await navigator.serviceWorker.getRegistration(location.href);
+   if(!reg)throw new Error('オフライン起動の準備中です。再度お試しください');
+   await reg.update();
+   const pending=reg.installing||reg.waiting;
+   if(pending){status.textContent='最新版を準備しています…';await waitForActivation(pending);}
+   status.textContent='確認完了。アプリを再読み込みします。';
+   saveOnExit();location.reload();
+  }catch(e){status.textContent='更新できませんでした：'+e.message;button.disabled=false;}
+ });
+}
+
 })();
