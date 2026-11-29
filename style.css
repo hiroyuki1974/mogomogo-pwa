@@ -232,7 +232,7 @@ button:disabled { cursor: default; }
 [data-theme="dark"] .official-emphasis[data-highlight="#ffffff"] { background: #ffffff; }
 [data-theme="dark"] .official-emphasis[data-highlight="#66ff99"] { background: #66ff99; }
 
-/* mogomogo-build:v1.8 */
+/* mogomogo-build:v1.9 */
 .toolbarActions{display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .toolbarActions .mini{white-space:nowrap}
 .appSettings{margin-bottom:8px}
@@ -258,8 +258,8 @@ html{scroll-padding-top:calc(var(--toolbar-height,48px) + 6px)}
 .toolbarActions #settingsToggle{width:30px;font-size:18px;padding:0}
 .toolbar .displayControls{flex:0 0 auto;display:flex;flex-wrap:nowrap;align-items:center;gap:3px;margin:0;padding:0}
 .toolbar .displayControls label{gap:2px;white-space:nowrap}
-.toolbar .displayControls select{appearance:none;-webkit-appearance:none;min-width:0;min-height:32px;height:32px;width:52px;padding:0 2px;text-align:center;text-align-last:center;font-size:16px;line-height:normal}
-.toolbar #textSize{width:51px;font-variant-numeric:tabular-nums}
+.toolbar .displayControls select{appearance:none;-webkit-appearance:none;min-width:0;min-height:28px;height:28px;width:44px;padding:0 2px;text-align:center;text-align-last:center;font-size:13px;font-weight:400;line-height:normal}
+.toolbar #textSize{width:44px;font-variant-numeric:tabular-nums}
 .toolbarLabel{font-size:13px;line-height:1}
 .toolbarSrOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:350px){.toolbar{gap:3px}.toolbar .brandName{font-size:11px}.toolbarLabel{display:none}.toolbarActions .mini{font-size:12px;padding:2px 4px}.toolbarActions #settingsToggle{width:28px;font-size:17px}.toolbar .displayControls{gap:2px}}
@@ -267,4 +267,4 @@ html{scroll-padding-top:calc(var(--toolbar-height,48px) + 6px)}
 
 /* Prioritize resume on the right edge of the one-row toolbar. */
 .toolbarActions #resumeTop{min-width:56px;height:38px;min-height:38px;padding:3px 8px;font-size:15px;font-weight:850;flex-shrink:0}
-@media(max-width:350px){.toolbarActions #resumeTop{min-width:48px;padding:3px 5px;font-size:14px}.toolbar .brandName{font-size:11px}.toolbar .displayControls select{width:48px}.toolbar #textSize{width:46px}}
+@media(max-width:350px){.toolbarActions #resumeTop{min-width:48px;padding:3px 5px;font-size:14px}.toolbar .brandName{font-size:11px}.toolbar .displayControls select{width:43px}.toolbar #textSize{width:43px}}
