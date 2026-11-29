@@ -156,7 +156,6 @@ async function loadAudio(file, fromTap, seconds = 0) {
       els.player.src = silentAudio;
       els.player.play().catch(() => {});
     }
-    els.audioStatus.textContent = '端末内の音声を読み込んでいます…';
     const response = await MB.read(path);
     if (request !== audioRequest) return false;
     if (!response.ok || !response.headers.get('Content-Type')?.includes('audio/mpeg')) {
@@ -683,9 +682,6 @@ els.player.addEventListener('playing', () => {
 });
 window.addEventListener('online', () => void syncReminder());
 els.player.addEventListener('error',()=>{if(els.player.error)els.audioStatus.textContent='MP3の読み込みに失敗しました（コード '+els.player.error.code+'）。サイトの音声ファイル配信設定を確認してください。'});
-els.player.addEventListener('loadedmetadata',() => {
-  if (els.player.src !== silentAudio) els.audioStatus.textContent = '端末保存済み音声';
-});
 els.player.addEventListener('ended', () => {
   paintPlayback();
   writeStore();
@@ -707,7 +703,7 @@ async function init(){readStore();try{const res=await MB.read('data/catalog.json
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification')void resume();});
 init();
 
-/* mogomogo-build:v1.7 */
+/* mogomogo-build:v1.8 */
 {
  const panel=$('appSettings'),toggle=$('settingsToggle'),close=$('settingsClose'),button=$('checkAppUpdate'),status=$('appUpdateStatus');
  const toolbar=document.querySelector('.toolbar');
