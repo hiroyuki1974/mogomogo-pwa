@@ -121,8 +121,8 @@ try:
   assert saved()["quickCursor"]=={"lesson":1,"index":8}
   # A manual completion during the quick session may advance the cursor,
   # but must not change the displayed five-minute boundary after reload.
-  page.locator("[data-question='q10']").click()
-  assert saved()["quickCursor"]=={"lesson":1,"index":11}
+  page.locator("[data-question='q11']").click()
+  assert saved()["quickCursor"]=={"lesson":1,"index":12}
   page.reload()
   page.wait_for_selector("#quickBeginMarker")
   assert page.locator("#quickBeginMarker").evaluate("(e)=>e.nextElementSibling.dataset.quickIndex")=="8"
@@ -133,7 +133,7 @@ try:
   page.reload()
   page.wait_for_selector("#quickCard")
   assert page.locator("#quickBeginMarker").count()==0
-  assert saved()["quickCursor"]=={"lesson":1,"index":11}
+  assert saved()["quickCursor"]=={"lesson":1,"index":12}
   assert not errors,errors
   print("PASS "+sys.argv[1]+" quick prep, lesson, reload, monotonic progress, supplemental audio, long notes, final completion")
   browser.close()
