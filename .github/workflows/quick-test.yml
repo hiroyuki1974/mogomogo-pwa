@@ -1,7 +1,7 @@
 name: Quick study candidate browser checks
 on:
   push:
-    branches: [quick-study-v2.5]
+    branches: [quick-study-v2.5, quick-study-v2.8]
 permissions:
   contents: read
 jobs:

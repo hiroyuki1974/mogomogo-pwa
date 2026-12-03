@@ -232,7 +232,7 @@ button:disabled { cursor: default; }
 [data-theme="dark"] .official-emphasis[data-highlight="#ffffff"] { background: #ffffff; }
 [data-theme="dark"] .official-emphasis[data-highlight="#66ff99"] { background: #66ff99; }
 
-/* mogomogo-build:v2.7 */
+/* mogomogo-build:v2.8 */
 .toolbarActions{display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .toolbarActions .mini{white-space:nowrap}
 .appSettings{margin-bottom:8px}

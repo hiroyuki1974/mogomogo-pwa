@@ -87,13 +87,13 @@ let quickActive=null,quickBusy=false,quickPreview=null,quickReadSeq=0;
 const quickBtn=$('quickStart'),quickSummary=$('quickSummary'),modeCard=$('quickCard'),normalBtn=$('normalStart');
 let quickInitDone=false,pendingQuickNotice=false;
 function showModeCard(scroll=false){
- modeCard.hidden=false;void updateQuickCard();
+ captureQuickViewport();modeCard.hidden=false;void updateQuickCard();
  if(scroll)modeCard.scrollIntoView({block:'start',behavior:'instant'});
 }
 function hideModeCard(){modeCard.hidden=true;}
 normalBtn.addEventListener('click',()=>{
  if(quickBusy||!quickInitDone)return;
- quickClear();
+ quickClear(true);
  hideModeCard();
 });
 
@@ -153,7 +153,23 @@ function quickAnchor(i){
  return els.body.querySelector('[data-quick-index="'+i+'"]');
 }
 function removeQuickMarkers(){for(const el of els.body.querySelectorAll('.quickMarker'))el.remove();}
-function quickClear(){quickActive=null;removeQuickMarkers();}
+// An unfinished session is independent of the completion cursor. Keep it
+// across reloads, but discard it on explicit normal study or completion.
+function storedQuickSession(){
+ const s=save.quickSession;
+ if(!s||!Number.isInteger(s.lesson)||!Number.isInteger(s.start)||!Number.isInteger(s.end))return null;
+ const r=quickRange({lesson:s.lesson,index:s.start});
+ if(!r||r.lesson!==s.lesson||r.start!==s.start||r.end!==s.end)return null;
+ return {range:r,scrollY:Number.isFinite(s.scrollY)&&s.scrollY>=0?s.scrollY:null,allAnswers:s.allAnswers===true};
+}
+function captureQuickViewport(){
+ if(!quickActive||quickActive.lesson!==currentLesson||!modeCard.hidden||els.plain.checked||!$('quickBeginMarker'))return;
+ save.quickSession={lesson:quickActive.lesson,start:quickActive.start,end:quickActive.end,scrollY:window.scrollY,allAnswers:els.allAnswers.checked};
+}
+function quickClear(forget=false){
+ quickActive=null;removeQuickMarkers();
+ if(forget&&save.quickSession){delete save.quickSession;writeStore();}
+}
 function quickMarkerPaint(){
  if(!quickActive||quickActive.lesson!==currentLesson||els.plain.checked)return false;
  removeQuickMarkers();
@@ -187,6 +203,7 @@ function finishQuick(r){
  }
  save.quickCursor=quickLater(quickNormalize(save.quickCursor),quickNormalize({lesson:r.lesson,index:r.end}));
  for(const ctl of els.body.querySelectorAll('.doneButton'))paintCompletion(ctl,state);
+ delete save.quickSession;
  progress();recordStudy();quickActive=null;
  $('quickBeginMarker')?.remove();
  const end=$('quickEndMarker');
@@ -211,20 +228,27 @@ $('quickExitBack').addEventListener('click',()=>{
 });
 async function startQuick(){
  if(quickBusy)return;
+ if(quickActive&&modeCard.hidden&&$('quickBeginMarker')&&$('quickEndMarker'))return;
  if($('quickExitDialog').open)$('quickExitDialog').close();
  quickBusy=true;quickBtn.disabled=true;normalBtn.disabled=true;
  let failed=false;
  try{
-  const pos=await quickPosition(),r=quickRange(pos);
+  const suspended=storedQuickSession();
+  const pos=suspended?{lesson:suspended.range.lesson,index:suspended.range.start}:await quickPosition(),r=suspended?.range||quickRange(pos);
   if(!r){showModeCard(true);quickSummary.textContent='全範囲の学習完了';return;}
   quickClear();
   els.plain.checked=false;
+  if(suspended)els.allAnswers.checked=suspended.allAnswers;
   if(currentLesson!==r.lesson||!currentData){if(!await chooseLesson(r.lesson))throw Error('教材を開けません');}
   if(quickExpected(currentData,r.lesson)!==quickLimit(r.lesson))throw Error('教材版が異なります');
   quickActive=r;render();
   if(!$('quickBeginMarker')||!$('quickEndMarker')){quickClear();render();throw Error('範囲を表示できません');}
-  if(!quickNormalize(save.quickCursor)){save.quickCursor=pos;writeStore();}
-  hideModeCard();$('quickBeginMarker').scrollIntoView({block:'start',behavior:'instant'});
+  if(!quickNormalize(save.quickCursor))save.quickCursor=pos;
+  hideModeCard();
+  if(suspended?.scrollY!=null)window.scrollTo({top:suspended.scrollY,behavior:'instant'});
+  else $('quickBeginMarker').scrollIntoView({block:'start',behavior:'instant'});
+  clearTimeout(scrollTimeout);savedViewport=window.scrollY;viewportChanged=false;
+  captureQuickViewport();writeStore();
  }catch(e){failed=true;quickClear();modeCard.hidden=false;quickSummary.textContent='5分学習を開けません。通常学習は利用できます。';modeCard.scrollIntoView({block:'start',behavior:'instant'});}
  finally{quickBusy=false;normalBtn.disabled=!quickInitDone;if(failed)quickBtn.disabled=false;else void updateQuickCard();}
 }
@@ -310,7 +334,7 @@ function savePosition(item, audioFile, anchor = true) {
   savedViewport = window.scrollY;
   viewportChanged = false;
   lessonState(currentLesson).scrollY = savedViewport;
-  writeStore();
+  captureQuickViewport();writeStore();
 }
 
 function saveViewport() {
@@ -753,7 +777,7 @@ function render(){const d=currentData;if(!d)return;els.body.replaceChildren();el
 }
 async function chooseLesson(n, remember = false) {
   if (!Number.isInteger(n) || n < 0 || n > 41) return false;
-  quickClear();
+  quickClear(!!remember);
   clearTimeout(scrollTimeout);
   saveViewport();
   const request = ++lessonRequest;
@@ -852,6 +876,7 @@ async function resume() {
 function saveOnExit() {
   clearTimeout(scrollTimeout);
   saveViewport();
+  if(quickActive&&modeCard.hidden){captureQuickViewport();writeStore();}
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveOnExit();
@@ -913,15 +938,15 @@ els.player.addEventListener('ended', () => {
   showTenProgress();
   void playTen(ten);
 });
-els.resume.addEventListener('click',resume);
-els.select.addEventListener('change',()=>chooseLesson(Number(els.select.value),true));els.allAnswers.addEventListener('change',render);els.plain.addEventListener('change',render);
+els.resume.addEventListener('click',()=>{if(storedQuickSession())void startQuick();else void resume();});
+els.select.addEventListener('change',()=>chooseLesson(Number(els.select.value),true));els.allAnswers.addEventListener('change',render);els.plain.addEventListener('change',()=>{if(els.plain.checked)quickClear(true);render();});
 $('downloadSave').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(save,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='モゴモゴ進捗_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)});
-$('importSave').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||!d.lessons||!d.last||!Number.isInteger(d.last.lesson))throw Error('形式が違います');clearTimeout(scrollTimeout);viewportChanged=false;save=d;syncedRevision=-1;quickClear();void updateQuickCard();writeStore();void syncReminder();await chooseLesson(save.last.lesson);await resume();els.saveStatus.textContent='保存した学習記録を読み込みました。';}catch(e){els.saveStatus.textContent='進捗を読み込めませんでした：'+e.message}e.target.value=''});
-async function init(){readStore();try{const res=await MB.read('data/catalog.json');if(!res.ok)throw Error('HTTP '+res.status);catalog=await res.json();for(const l of catalog){const o=document.createElement('option');o.value=l.number;o.textContent=(l.number===0?'準備':`L.${l.number}`)+' '+l.title.replace(/^Lesson\s*\d+[:：\s]*/i,'').replace(/\(\d+\)\s*$/,'');els.select.append(o)}const initLesson=Number.isInteger(save.last.lesson)?save.last.lesson:2;await chooseLesson(initLesson);quickInitDone=true;await updateQuickCard();const launchURL=new URL(location.href);const fromReminder=launchURL.searchParams.has('reminder');if(fromReminder){launchURL.searchParams.delete('reminder');try{history.replaceState(history.state,'',launchURL.href)}catch{}}if(fromReminder||pendingQuickNotice){pendingQuickNotice=false;await startQuick();}void syncReminder();els.saveStatus.textContent='進捗はこの端末内に保存されます。';}catch(e){els.body.replaceChildren(textEl('p','','端末の教材データが読み込めません：'+e.message));els.saveStatus.textContent='教材ファイルを再登録してください。'}}
+$('importSave').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||!d.lessons||!d.last||!Number.isInteger(d.last.lesson))throw Error('形式が違います');clearTimeout(scrollTimeout);viewportChanged=false;save=d;syncedRevision=-1;quickClear();delete save.quickSession;showModeCard();void updateQuickCard();writeStore();void syncReminder();await chooseLesson(save.last.lesson);await resume();els.saveStatus.textContent='保存した学習記録を読み込みました。';}catch(e){els.saveStatus.textContent='進捗を読み込めませんでした：'+e.message}e.target.value=''});
+async function init(){readStore();try{const res=await MB.read('data/catalog.json');if(!res.ok)throw Error('HTTP '+res.status);catalog=await res.json();for(const l of catalog){const o=document.createElement('option');o.value=l.number;o.textContent=(l.number===0?'準備':`L.${l.number}`)+' '+l.title.replace(/^Lesson\s*\d+[:：\s]*/i,'').replace(/\(\d+\)\s*$/,'');els.select.append(o)}const suspended=storedQuickSession();const initLesson=suspended?.range.lesson??(Number.isInteger(save.last.lesson)?save.last.lesson:2);await chooseLesson(initLesson);quickInitDone=true;await updateQuickCard();const launchURL=new URL(location.href);const fromReminder=launchURL.searchParams.has('reminder');if(fromReminder){launchURL.searchParams.delete('reminder');try{history.replaceState(history.state,'',launchURL.href)}catch{}}if(fromReminder||pendingQuickNotice||suspended){pendingQuickNotice=false;await startQuick();}void syncReminder();els.saveStatus.textContent='進捗はこの端末内に保存されます。';}catch(e){els.body.replaceChildren(textEl('p','','端末の教材データが読み込めません：'+e.message));els.saveStatus.textContent='教材ファイルを再登録してください。'}}
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification'){if(!quickInitDone)pendingQuickNotice=true;else void startQuick();}});
 init();
 
-/* mogomogo-build:v2.7 */
+/* mogomogo-build:v2.8 */
 {
  const panel=$('appSettings'),toggle=$('settingsToggle'),close=$('settingsClose'),button=$('checkAppUpdate'),status=$('appUpdateStatus');
  const toolbar=document.querySelector('.toolbar');

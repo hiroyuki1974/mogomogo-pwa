@@ -51,7 +51,20 @@ try:
   start()
   assert "準備レッスン" in page.locator("#quickSummary").text_content()
   assert page.locator("#quickEndMarker").evaluate("(e)=>e.nextElementSibling.id")=="prep-section-3"
+  # Background/OS eviction: a reload must restore the same unfinished range.
+  page.locator("#item-prep-B-1").evaluate("(el)=>el.scrollIntoView({block:'center',behavior:'instant'})")
+  page.wait_for_timeout(400)
+  expected_scroll=page.evaluate("window.scrollY")
+  page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+  assert saved()["quickSession"]["start"]==0 and saved()["quickSession"]["end"]==2
+  assert abs(saved()["quickSession"]["scrollY"]-expected_scroll)<3
+  page.reload()
+  page.wait_for_selector("#quickBeginMarker")
+  page.wait_for_function("document.querySelector('#quickCard').hidden")
+  assert page.locator("#quickEndMarker").evaluate("(e)=>e.nextElementSibling.id")=="prep-section-3"
+  assert abs(page.evaluate("window.scrollY")-expected_scroll)<5
   finish({"lesson":0,"index":2})
+  assert "quickSession" not in saved()
   assert saved()["lessons"]["0"]["done"]["prep-D-1"]
   assert page.get_by_role("button",name="続けてもう5分学習する",exact=True).is_visible()
   page.get_by_role("button",name="今日は終了する",exact=True).click()
@@ -102,9 +115,25 @@ try:
   assert not page.locator("#quickCard").is_visible()
   assert "reminder" not in page.url
   page.reload()
+  page.wait_for_selector("#quickBeginMarker")
+  page.wait_for_function("document.querySelector('#quickCard').hidden")
+  assert page.locator("#quickBeginMarker").evaluate("(e)=>e.nextElementSibling.dataset.quickIndex")=="8"
+  assert saved()["quickCursor"]=={"lesson":1,"index":8}
+  # A manual completion during the quick session may advance the cursor,
+  # but must not change the displayed five-minute boundary after reload.
+  page.locator("[data-question='q10']").click()
+  assert saved()["quickCursor"]=={"lesson":1,"index":11}
+  page.reload()
+  page.wait_for_selector("#quickBeginMarker")
+  assert page.locator("#quickBeginMarker").evaluate("(e)=>e.nextElementSibling.dataset.quickIndex")=="8"
+  assert page.locator("#quickEndMarker").evaluate("(e)=>e.nextElementSibling.dataset.quickIndex")=="17"
+  show_modes()
+  page.locator("#normalStart").click()
+  assert "quickSession" not in saved()
+  page.reload()
   page.wait_for_selector("#quickCard")
   assert page.locator("#quickBeginMarker").count()==0
-  assert saved()["quickCursor"]=={"lesson":1,"index":8}
+  assert saved()["quickCursor"]=={"lesson":1,"index":11}
   assert not errors,errors
   print("PASS "+sys.argv[1]+" quick prep, lesson, reload, monotonic progress, supplemental audio, long notes, final completion")
   browser.close()
