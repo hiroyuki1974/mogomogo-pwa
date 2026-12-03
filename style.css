@@ -232,7 +232,7 @@ button:disabled { cursor: default; }
 [data-theme="dark"] .official-emphasis[data-highlight="#ffffff"] { background: #ffffff; }
 [data-theme="dark"] .official-emphasis[data-highlight="#66ff99"] { background: #66ff99; }
 
-/* mogomogo-build:v2.4 */
+/* mogomogo-build:v2.5 */
 .toolbarActions{display:flex;gap:5px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .toolbarActions .mini{white-space:nowrap}
 .appSettings{margin-bottom:8px}
@@ -324,3 +324,11 @@ html[data-display="go7"]:not([data-theme="dark"]):not([data-theme="sepia"]){--pa
 .practiceAudio .audioButtons .doneButton{min-width:66px}
 html[data-display="go7"] .lessonEnd .lessonComplete{min-height:54px;font-size:18px;padding:9px 14px}
 html[data-display="go7"] .practiceAudio .audioButtons .doneButton{min-width:0}
+
+/* Short study add-on: original toolbar/layout and normal reading are retained. */
+.quickCard{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 10px;margin-bottom:8px}
+.quickCard .mini,.quickMarker .mini{min-height:44px;padding:6px 12px;font-size:15px;white-space:normal}
+.quickMarker{display:block;border:2px solid var(--accent);border-radius:8px;padding:8px 10px;margin:12px 0;background:var(--paper);color:var(--ink);font-weight:750;white-space:normal;font-size:16px;scroll-margin-top:12px}
+.quickMarker .mini{display:block;margin-top:8px}
+html[data-display="go7"] .quickCard .mini,html[data-display="go7"] .quickMarker .mini{min-height:54px;font-size:18px}
+html[data-display="go7"] .quickMarker{font-size:20px;border-color:var(--ink)}

@@ -50,6 +50,145 @@ function latestCompletion() {
 
 const prepCompletionIds=['prep-A-1','prep-B-1','prep-C-1','prep-D-1','prep-A-2','prep-B-2','prep-C-2','prep-D-2'];
 const lessonEndId='@lesson-end';
+
+/* Quick study: numerical ranges calculated from the registered 2026-11-28 pack.
+   No text/audio assets are copied into the public shell. End indices are exclusive. */
+const quickPlan="2:223,3:251;8:322,17:293,27:321,41:329,47:206,50:173,56:326,60:276,76:278,79:181;9:334,23:284,37:287,43:318,48:328,51:148;10:289,27:336,45:314,54:334,58:327,63:354,74:166;9:288,22:302,37:279,58:299,69:279,77:303,82:276,99:300,105:283;8:260,17:411;7:285,17:294,36:267,45:325,53:272,58:313,74:333;7:300,11:288,20:294,26:202,32:313,42:306,47:204,51:287,56:328,60:274,67:274,76:285;7:263,12:321,20:332,28:295,40:293,45:306,57:280,61:319,67:359;9:291,18:359;7:302,11:306,16:285,19:306,26:296,34:291,41:336,47:283,52:281,59:310,65:288;10:309,20:271,28:299,44:325,53:309,58:314,62:249;10:309,19:308,29:302,50:286,61:278,78:313,91:299,95:281,100:281,102:150;9:303,18:402;7:312,11:324,18:293,26:264,34:332,43:282,52:281,60:290,69:319,73:285,79:290,82:292,87:412;6:288,10:271,16:279,22:302,38:315,46:279,54:327,58:284,62:295,69:349,78:192;17:298,26:293,30:155;9:337,16:306,21:168;7:310,13:266,20:277,26:292,35:292,40:302,46:270,51:317,53:167;7:292,15:316,29:301,35:261,45:308,50:290,57:352,60:213;8:304,17:320,27:292,36:300,42:324,49:306,53:143;7:269,14:324,24:297,31:278,37:298,43:309,50:347;8:329,13:317,20:317,25:149;7:299,16:317,24:290,34:317,44:271,53:301,58:295,63:286,73:208;7:277,15:327,23:281,29:277,35:259,39:291,43:287,50:241;7:273,15:280,23:280,32:264,37:318,46:369;7:258,12:321,24:297,34:316,41:296,46:282,48:134;7:285,14:298,22:277,31:299,38:308,43:290,47:260;31:288,36:264,42:283,47:301;7:297,12:326,23:339,33:297,43:314,51:302,55:281,62:328,71:358;8:324,18:281,26:324,40:327,50:303,54:266,61:284,68:215;7:321,12:339,20:300,28:279,40:330,47:293,51:269,57:275,60:162;7:296,12:333,21:285,29:342,38:273,43:334,55:327;6:276,9:301,14:321,21:332,33:337,39:273,45:314,49:307,52:294,55:282,60:312;5:272,9:290,14:333,21:304,25:324,30:289;7:303,12:273,16:298,21:308,27:336;5:277,10:326,15:278,21:316,26:314,30:174;8:285,16:316,20:202;9:302,19:398;10:300,19:308;9:324,16:291,18:123;9:321,17:307,21:338,22:357,24:179".split(';').map(line=>line.split(',').map(x=>x.split(':').map(Number)));
+function quickLimit(n){return quickPlan[n]?.at(-1)?.[0]||0;}
+function quickNormalize(p){
+ if(!p||!Number.isInteger(p.lesson)||!Number.isInteger(p.index)||p.lesson<0||p.lesson>42||p.index<0)return null;
+ if(p.lesson===42)return p.index===0?p:null;
+ const limit=quickLimit(p.lesson);
+ if(p.index>limit)return null;
+ return p.index===limit?{lesson:p.lesson+1,index:0}:{lesson:p.lesson,index:p.index};
+}
+function quickLater(a,b){return !a?b:!b?a:(a.lesson>b.lesson||a.lesson===b.lesson&&a.index>=b.index?a:b);}
+function quickRange(p){
+ p=quickNormalize(p);if(!p||p.lesson===42)return null;
+ let start=0;
+ for(const [end,seconds] of quickPlan[p.lesson]){
+  if(p.index<end)return {lesson:p.lesson,start:p.index,end,seconds,partial:p.index!==start};
+  start=end;
+ }
+ return null;
+}
+function quickAfter(lesson,uid,data){
+ if(uid==='lesson-end')return {lesson:lesson+1,index:0};
+ if(lesson===0){
+  const i=prepCompletionIds.indexOf(uid);
+  // Prep explanations may follow an audio example; safely resume its section.
+  return i<0?null:{lesson:0,index:i<4?0:2};
+ }
+ const i=data?.blocks.findIndex(b=>b.uid===uid);
+ return i>=0?quickNormalize({lesson,index:i+1}):null;
+}
+
+let quickActive=null,quickBusy=false,quickPreview=null,quickReadSeq=0;
+const quickBtn=$('quickStart'),quickSummary=$('quickSummary');
+function quickLabel(n){return n===0?'準備レッスン':'Lesson '+n;}
+function quickDuration(range){
+ const minutes=Math.max(1,Math.round(range.seconds/60));
+ return range.partial?'残り（元の範囲：約'+minutes+'分）':'約'+minutes+'分';
+}
+async function quickPosition(){
+ const saved=quickNormalize(save.quickCursor);
+ if(saved)return saved;
+ const latest=latestCompletion();
+ if(!latest)return {lesson:0,index:0};
+ if(latest.uid==='lesson-end'||latest.id===lessonEndId)return {lesson:latest.lesson+1,index:0};
+ if(latest.lesson===0)return quickAfter(0,latest.uid||latest.id,null)||{lesson:0,index:0};
+ let d=currentLesson===latest.lesson?currentData:null;
+ if(!d){const r=await MB.read('data/lesson-'+String(latest.lesson).padStart(2,'0')+'.json');if(!r.ok)throw Error('前回位置の確認に失敗');d=await r.json();}
+ const uid=latest.uid||d.blocks.find(b=>b.kind==='question'&&b.id===latest.id)?.uid;
+ return quickAfter(latest.lesson,uid,d)||{lesson:latest.lesson,index:0};
+}
+async function updateQuickCard(){
+ const seq=++quickReadSeq;
+ try{
+  const pos=await quickPosition();
+  if(seq!==quickReadSeq)return;
+  quickPreview=quickRange(pos);
+  quickBtn.disabled=quickBusy||!quickPreview;
+  quickSummary.textContent=quickPreview?quickLabel(pos.lesson)+'・'+quickDuration(quickPreview):'全範囲の学習完了';
+ }catch(e){if(seq===quickReadSeq){quickPreview=null;quickBtn.disabled=true;quickSummary.textContent='範囲を確認できません。通常学習は利用できます。';}}
+}
+function noteQuickCompletion(uid){
+ // Keep original cumulative completion, review, viewport and playback data intact.
+ // A forward-only cursor records the exact next block when explanations/audio have no done ID.
+ const pos=quickAfter(currentLesson,uid,currentData);
+ if(pos)save.quickCursor=quickLater(quickNormalize(save.quickCursor),pos);
+ void updateQuickCard();
+}
+function quickExpected(data,lesson){
+ if(lesson===0)return data?.practice_audio&&data.blocks?.length===2?3:0;
+ if(lesson===41)return data.blocks.length-1+data.blocks.at(-1).text.split('\n\n').length;
+ return data.blocks.length+(supplementalAudio[lesson]?.length||0);
+}
+function quickAnchor(i){
+ if(i===quickLimit(currentLesson))return $('item-lesson-end');
+ if(currentLesson===0&&i>0)return $('prep-section-'+(i+1));
+ return els.body.querySelector('[data-quick-index="'+i+'"]');
+}
+function removeQuickMarkers(){for(const el of els.body.querySelectorAll('.quickMarker'))el.remove();}
+function quickClear(){quickActive=null;removeQuickMarkers();}
+function quickMarkerPaint(){
+ if(!quickActive||quickActive.lesson!==currentLesson||els.plain.checked)return false;
+ removeQuickMarkers();
+ const r=quickActive;
+ const first=quickAnchor(r.start),after=quickAnchor(r.end);
+ if(!first||!after)return false;
+ // Open supplemental-audio details only if they are actually in today's range.
+ for(let i=r.start;i<r.end;i++){const a=quickAnchor(i);const panel=a?.closest('details');if(panel)panel.open=true;}
+ const start=textEl('div','quickMarker quickBoundary','今日の学習開始｜'+quickDuration(r));
+ start.id='quickBeginMarker';first.before(start);
+ const end=textEl('div','quickMarker quickBoundary');
+ end.id='quickEndMarker';
+ end.append(textEl('strong','','今日の学習はここまで'));
+ end.append(button('今日の5分を完了','mini primary quickFinish',()=>finishQuick(r)));
+ // If the next range begins at the first supplemental audio, put the end
+ // outside its collapsed details, not in a hidden panel.
+ const panel=after.closest('details');
+ if(panel&&after===panel.querySelector('[data-quick-index]')&&r.end===currentData.blocks.length)panel.before(end);
+ else after.before(end);
+ return true;
+}
+function finishQuick(r){
+ if(quickActive!==r||currentLesson!==r.lesson||!currentData)return;
+ const state=lessonState(currentLesson);
+ if(r.end===quickLimit(currentLesson))completeLesson(state);
+ else if(currentLesson===0){
+  if(r.end>=2)completePrep(state,'prep-D-1');
+ }else{
+  const upto=Math.min(r.end,currentData.blocks.length);
+  for(let i=upto-1;i>=r.start;i--)if(currentData.blocks[i].kind==='question'){completeThrough(state,currentData.blocks[i],i);break;}
+ }
+ save.quickCursor=quickLater(quickNormalize(save.quickCursor),quickNormalize({lesson:r.lesson,index:r.end}));
+ for(const ctl of els.body.querySelectorAll('.doneButton'))paintCompletion(ctl,state);
+ progress();recordStudy();quickActive=null;
+ $('quickBeginMarker')?.remove();
+ const end=$('quickEndMarker');
+ if(end){end.replaceChildren(textEl('strong','','今日の学習完了'));end.append(button('次の学習へ','mini',startQuick));}
+ void updateQuickCard();
+}
+async function startQuick(){
+ if(quickBusy)return;
+ quickBusy=true;quickBtn.disabled=true;
+ try{
+  const pos=await quickPosition(),r=quickRange(pos);
+  if(!r){quickSummary.textContent='全範囲の学習完了';return;}
+  quickClear();
+  els.plain.checked=false;
+  if(currentLesson!==r.lesson||!currentData){if(!await chooseLesson(r.lesson))throw Error('教材を開けません');}
+  if(quickExpected(currentData,r.lesson)!==quickLimit(r.lesson))throw Error('教材版が異なります');
+  quickActive=r;render();
+  if(!$('quickBeginMarker')||!$('quickEndMarker')){quickClear();render();throw Error('範囲を表示できません');}
+  if(!quickNormalize(save.quickCursor)){save.quickCursor=pos;writeStore();}
+  $('quickBeginMarker').scrollIntoView({block:'start',behavior:'instant'});
+ }catch(e){quickClear();quickSummary.textContent='5分学習を開けません。通常学習は利用できます。';}
+ finally{quickBusy=false;void updateQuickCard();}
+}
+quickBtn.addEventListener('click',startQuick);
+
 function markThrough(state,ids,id,uid,finish=false){
   const pending=ids.filter(key=>!state.done[key]);
   if(!pending.length&&(!finish||state.finished===true))return false;
@@ -420,7 +559,7 @@ function paintCompletion(control,state) {
 }
 function refreshCompletion(state,uid){
  for(const control of els.body.querySelectorAll('.doneButton'))paintCompletion(control,state);
- progress();savePosition(uid);recordStudy();
+ progress();noteQuickCompletion(uid);savePosition(uid);recordStudy();
 }
 
 function questionBlock(b,index) {
@@ -547,20 +686,33 @@ function render(){const d=currentData;if(!d)return;els.body.replaceChildren();el
    els.body.append(nav);
  }
  if(els.plain.checked){els.body.append(lessonText(d.source_text,'sourceBox',d.practice_audio,'source'));renderLessonEnd();placeAudioStatus();progress();return}
- d.blocks.forEach((b,i)=>{if(b.kind==='heading'||b.kind==='heading2')sectionHeading(b,i);else if(b.kind==='text')els.body.append(lessonText(b.text,'textBlock',d.practice_audio,i+'.text'));else if(b.kind==='question')questionBlock(b,i);else if(b.kind==='audio')mediaBlock(b)});
+ d.blocks.forEach((b,i)=>{
+  if(b.kind==='text'&&currentLesson===41&&i===d.blocks.length-1&&quickActive){
+   const box=textEl('div','textBlock');let offset=0;const parts=b.text.split('\n\n');
+   parts.forEach((part,j)=>{const span=textEl('span','');span.dataset.quickIndex=String(i+j);const end=offset+part.length+(j<parts.length-1?2:0);appendEmphasizedText(span,b.text,lessonEmphasis[i+'.text'],offset,end);box.append(span);offset=end;});
+   els.body.append(box);return;
+  }
+  if(b.kind==='heading'||b.kind==='heading2')sectionHeading(b,i);
+  else if(b.kind==='text')els.body.append(lessonText(b.text,'textBlock',d.practice_audio,i+'.text'));
+  else if(b.kind==='question')questionBlock(b,i);
+  else if(b.kind==='audio')mediaBlock(b);
+  if(els.body.lastElementChild)els.body.lastElementChild.dataset.quickIndex=String(i);
+ });
  const extras=supplementalAudio[currentLesson];
  if(extras?.length){
    const list=textEl('details','answer');
    list.append(textEl('summary','','このレッスンの追加音声'));
-   extras.forEach(name=>mediaBlock({id:name,uid:'extra-'+name,audio:name},list));
+   extras.forEach((name,i)=>{mediaBlock({id:name,uid:'extra-'+name,audio:name},list);list.lastElementChild.dataset.quickIndex=String(d.blocks.length+i);});
    els.body.append(list);
  }
  renderLessonEnd();
  placeAudioStatus();
  progress();
+ quickMarkerPaint();
 }
 async function chooseLesson(n, remember = false) {
   if (!Number.isInteger(n) || n < 0 || n > 41) return false;
+  quickClear();
   clearTimeout(scrollTimeout);
   saveViewport();
   const request = ++lessonRequest;
@@ -602,6 +754,7 @@ async function chooseLesson(n, remember = false) {
 }
 
 async function resume() {
+  quickClear();
   if (Number.isInteger(save.resumeLesson) && save.resumeLesson >= 0 && save.resumeLesson <= 41) {
     await chooseLesson(save.resumeLesson);
     return;
@@ -722,12 +875,12 @@ els.player.addEventListener('ended', () => {
 els.resume.addEventListener('click',resume);
 els.select.addEventListener('change',()=>chooseLesson(Number(els.select.value),true));els.allAnswers.addEventListener('change',render);els.plain.addEventListener('change',render);
 $('downloadSave').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(save,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='モゴモゴ進捗_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)});
-$('importSave').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||!d.lessons||!d.last||!Number.isInteger(d.last.lesson))throw Error('形式が違います');clearTimeout(scrollTimeout);viewportChanged=false;save=d;syncedRevision=-1;writeStore();void syncReminder();await chooseLesson(save.last.lesson);await resume();els.saveStatus.textContent='保存した学習記録を読み込みました。';}catch(e){els.saveStatus.textContent='進捗を読み込めませんでした：'+e.message}e.target.value=''});
-async function init(){readStore();try{const res=await MB.read('data/catalog.json');if(!res.ok)throw Error('HTTP '+res.status);catalog=await res.json();for(const l of catalog){const o=document.createElement('option');o.value=l.number;o.textContent=(l.number===0?'準備':`L.${l.number}`)+' '+l.title.replace(/^Lesson\s*\d+[:：\s]*/i,'').replace(/\(\d+\)\s*$/,'');els.select.append(o)}const initLesson=Number.isInteger(save.last.lesson)?save.last.lesson:2;await chooseLesson(initLesson);if(new URL(location.href).searchParams.has('reminder'))await resume();void syncReminder();els.saveStatus.textContent='進捗はこの端末内に保存されます。';}catch(e){els.body.replaceChildren(textEl('p','','端末の教材データが読み込めません：'+e.message));els.saveStatus.textContent='教材ファイルを再登録してください。'}}
-navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification')void resume();});
+$('importSave').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||!d.lessons||!d.last||!Number.isInteger(d.last.lesson))throw Error('形式が違います');clearTimeout(scrollTimeout);viewportChanged=false;save=d;syncedRevision=-1;quickClear();void updateQuickCard();writeStore();void syncReminder();await chooseLesson(save.last.lesson);await resume();els.saveStatus.textContent='保存した学習記録を読み込みました。';}catch(e){els.saveStatus.textContent='進捗を読み込めませんでした：'+e.message}e.target.value=''});
+async function init(){readStore();try{const res=await MB.read('data/catalog.json');if(!res.ok)throw Error('HTTP '+res.status);catalog=await res.json();for(const l of catalog){const o=document.createElement('option');o.value=l.number;o.textContent=(l.number===0?'準備':`L.${l.number}`)+' '+l.title.replace(/^Lesson\s*\d+[:：\s]*/i,'').replace(/\(\d+\)\s*$/,'');els.select.append(o)}const initLesson=Number.isInteger(save.last.lesson)?save.last.lesson:2;await chooseLesson(initLesson);await updateQuickCard();if(new URL(location.href).searchParams.has('reminder'))await startQuick();void syncReminder();els.saveStatus.textContent='進捗はこの端末内に保存されます。';}catch(e){els.body.replaceChildren(textEl('p','','端末の教材データが読み込めません：'+e.message));els.saveStatus.textContent='教材ファイルを再登録してください。'}}
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification')void startQuick();});
 init();
 
-/* mogomogo-build:v2.4 */
+/* mogomogo-build:v2.5 */
 {
  const panel=$('appSettings'),toggle=$('settingsToggle'),close=$('settingsClose'),button=$('checkAppUpdate'),status=$('appUpdateStatus');
  const toolbar=document.querySelector('.toolbar');

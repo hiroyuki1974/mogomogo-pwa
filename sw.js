@@ -1,10 +1,10 @@
-'use strict';const CACHE='mb-independent-shell-v2.4';const SHELL=['./','./index.html','./app.js','./library.js','./push.js','./style.css','./manifest.webmanifest','./icon.svg','./apple-touch-icon.png','./mogomogo-icon-192.png','./mogomogo-icon-512.png'];
+'use strict';const CACHE='mb-independent-shell-v2.5';const SHELL=['./','./index.html','./app.js','./library.js','./push.js','./style.css','./manifest.webmanifest','./icon.svg','./apple-touch-icon.png','./mogomogo-icon-192.png','./mogomogo-icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(CACHE);
  try{
-  const markers={'./':'v2.4｜個人学習','./index.html':'v2.4｜個人学習','./app.js':'/* mogomogo-build:v2.4 */','./style.css':'/* mogomogo-build:v2.4 */','./library.js':'/* mogomogo-build:v2.4 */','./manifest.webmanifest':'"short_name": "モゴモゴバスター"'};
+  const markers={'./':'v2.5｜個人学習','./index.html':'v2.5｜個人学習','./app.js':'/* mogomogo-build:v2.5 */','./style.css':'/* mogomogo-build:v2.5 */','./library.js':'/* mogomogo-build:v2.5 */','./manifest.webmanifest':'"short_name": "モゴモゴバスター"'};
   const assets=await Promise.all(SHELL.map(async p=>{
-   const url=new URL(p,self.registration.scope);url.searchParams.set('build','v2.4');
+   const url=new URL(p,self.registration.scope);url.searchParams.set('build','v2.5');
    const response=await fetch(url,{cache:'reload'});
    if(!response.ok)throw Error('Release download failed: '+p);
    if(markers[p]&&!(await response.clone().text()).includes(markers[p]))throw Error('Release version mismatch: '+p);
