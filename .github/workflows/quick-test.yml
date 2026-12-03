@@ -1,0 +1,19 @@
+name: Quick study candidate browser checks
+on:
+  push:
+    branches: [quick-study-v2.5]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --check app.js && node --check library.js && node --check sw.js
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - run: python tests/quick_smoke.py ${{ matrix.browser }}

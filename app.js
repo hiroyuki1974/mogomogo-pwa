@@ -93,14 +93,24 @@ function quickDuration(range){
 async function quickPosition(){
  const saved=quickNormalize(save.quickCursor);
  if(saved)return saved;
- const latest=latestCompletion();
- if(!latest)return {lesson:0,index:0};
- if(latest.uid==='lesson-end'||latest.id===lessonEndId)return {lesson:latest.lesson+1,index:0};
- if(latest.lesson===0)return quickAfter(0,latest.uid||latest.id,null)||{lesson:0,index:0};
- let d=currentLesson===latest.lesson?currentData:null;
- if(!d){const r=await MB.read('data/lesson-'+String(latest.lesson).padStart(2,'0')+'.json');if(!r.ok)throw Error('前回位置の確認に失敗');d=await r.json();}
- const uid=latest.uid||d.blocks.find(b=>b.kind==='question'&&b.id===latest.id)?.uid;
- return quickAfter(latest.lesson,uid,d)||{lesson:latest.lesson,index:0};
+ // Initial migration: use existing explicit completion only, never viewport/review.
+ // Choose the furthest recorded lesson and completed anchor within that lesson.
+ for(let n=41;n>=0;n--){
+  const state=save.lessons[n];
+  if(!state)continue;
+  if(state.finished||state.done?.[lessonEndId])return {lesson:n+1,index:0};
+  if(!Object.values(state.done||{}).some(v=>v===true))continue;
+  if(n===0){
+   const uid=[...prepCompletionIds].reverse().find(id=>state.done[id]===true);
+   if(uid)return quickAfter(0,uid,null);
+   continue;
+  }
+  let d=currentLesson===n?currentData:null;
+  if(!d){const r=await MB.read('data/lesson-'+String(n).padStart(2,'0')+'.json');if(!r.ok)throw Error('前回位置の確認に失敗');d=await r.json();}
+  const q=[...d.blocks].reverse().find(b=>b.kind==='question'&&state.done[b.id]===true);
+  if(q)return quickAfter(n,q.uid,d)||{lesson:n,index:0};
+ }
+ return {lesson:0,index:0};
 }
 async function updateQuickCard(){
  const seq=++quickReadSeq;
@@ -116,7 +126,8 @@ function noteQuickCompletion(uid){
  // Keep original cumulative completion, review, viewport and playback data intact.
  // A forward-only cursor records the exact next block when explanations/audio have no done ID.
  const pos=quickAfter(currentLesson,uid,currentData);
- if(pos)save.quickCursor=quickLater(quickNormalize(save.quickCursor),pos);
+ const previous=quickNormalize(save.quickCursor);
+ if(previous&&pos)save.quickCursor=quickLater(previous,pos);
  void updateQuickCard();
 }
 function quickExpected(data,lesson){
@@ -173,6 +184,7 @@ function finishQuick(r){
 async function startQuick(){
  if(quickBusy)return;
  quickBusy=true;quickBtn.disabled=true;
+ let failed=false;
  try{
   const pos=await quickPosition(),r=quickRange(pos);
   if(!r){quickSummary.textContent='全範囲の学習完了';return;}
@@ -184,8 +196,8 @@ async function startQuick(){
   if(!$('quickBeginMarker')||!$('quickEndMarker')){quickClear();render();throw Error('範囲を表示できません');}
   if(!quickNormalize(save.quickCursor)){save.quickCursor=pos;writeStore();}
   $('quickBeginMarker').scrollIntoView({block:'start',behavior:'instant'});
- }catch(e){quickClear();quickSummary.textContent='5分学習を開けません。通常学習は利用できます。';}
- finally{quickBusy=false;void updateQuickCard();}
+ }catch(e){failed=true;quickClear();quickSummary.textContent='5分学習を開けません。通常学習は利用できます。';}
+ finally{quickBusy=false;if(failed)quickBtn.disabled=false;else void updateQuickCard();}
 }
 quickBtn.addEventListener('click',startQuick);
 

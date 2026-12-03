@@ -1,0 +1,73 @@
+import json, pathlib, subprocess, time, sys, base64
+from playwright.sync_api import sync_playwright
+
+# Synthetic text and audio only: no purchased textbook data in CI.
+counts=[2,74,51,68,100,17,69,70,64,18,65,62,102,18,87,72,30,21,53,60,53,50,25,67,46,46,48,47,35,67,64,60,55,60,30,27,30,20,19,19,18,19]
+prep="Intro\n 1. 英語のリズムとは？\n"+"".join(f"[{c}]\nExample {c}.\n" for c in "ABCD")+" 2.強音部は、ほぼ等間隔であらわれる\nSection two.\n 3.リズムトレーニング\n"+"".join(f"[{c}]\nExample {c}.\n" for c in "ABCD")+"Last paragraph."
+def data(n):
+    if n==0: return {"number":0,"title":"Synthetic prep","blocks":[{"kind":"heading","text":"Preparation"},{"kind":"text","text":prep}],"source_text":prep,"practice_audio":{c:{"text":f"Example {c}.","audio":f"{c}.mp3","repeat":f"{c}r.mp3"} for c in "ABCD"}}
+    blocks=[{"kind":"heading","text":"EXAMPLES"}]
+    for i in range(1,counts[n]):
+        if n==41 and i==18: blocks.append({"kind":"text","text":"\n\n".join(f"Synthetic paragraph {j}" for j in range(6))})
+        elif i%4==0: blocks.append({"kind":"text","text":f"Explanation {i}"})
+        elif i%4==1: blocks.append({"kind":"audio","id":str(i),"uid":f"a{i}","audio":"test.mp3"})
+        else: blocks.append({"kind":"question","id":f"q{i}","uid":f"q{i}","audio":"test.mp3","hint":f"Question {i}","answer":"Synthetic answer"})
+    return {"number":n,"title":f"Lesson {n}","blocks":blocks,"source_text":"Synthetic original"}
+fixtures={"data/catalog.json":[{"number":i,"title":f"Lesson {i}"} for i in range(42)],"data/official-emphasis.json":{}}
+fixtures.update({f"data/lesson-{i:02}.json":data(i) for i in range(42)})
+stub="window.MB={read:async p=>new Response(JSON.stringify(("+json.dumps(fixtures,ensure_ascii=False)+")[p]??{}),{status:200}),mode:()=> 'internal'};document.getElementById('study').hidden=false;const s=document.createElement('script');s.src='app.js';document.body.append(s);"
+server=subprocess.Popen([sys.executable,"-m","http.server","8765"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+time.sleep(.5)
+try:
+ with sync_playwright() as p:
+  browser=getattr(p,sys.argv[1]).launch()
+  page=browser.new_page(viewport={"width":390,"height":844})
+  page.route("**/library.js",lambda r:r.fulfill(content_type="application/javascript",body=stub))
+  page.route("**/push.js",lambda r:r.fulfill(content_type="application/javascript",body=""))
+  errors=[]; page.on("pageerror",lambda e:errors.append(str(e)))
+  page.goto("http://127.0.0.1:8765/index.html")
+  page.wait_for_function("!document.querySelector('#quickStart').disabled")
+  def saved():return page.evaluate("JSON.parse(localStorage.getItem('mogomogo-private-v1'))")
+  def start():
+   page.locator("#quickStart").click()
+   page.wait_for_selector("#quickBeginMarker")
+   page.wait_for_selector("#quickEndMarker")
+  def finish(expected):
+   page.locator("#quickEndMarker .quickFinish").click()
+   page.wait_for_function("document.querySelector('#quickEndMarker')?.textContent.includes('今日の学習完了')")
+   assert saved()["quickCursor"]==expected,(saved()["quickCursor"],expected)
+  start()
+  assert "準備レッスン" in page.locator("#quickSummary").inner_text()
+  assert page.locator("#quickEndMarker").evaluate("(e)=>e.nextElementSibling.id")=="prep-section-3"
+  finish({"lesson":0,"index":2})
+  assert saved()["lessons"]["0"]["done"]["prep-D-1"]
+  start(); finish({"lesson":1,"index":0})
+  assert saved()["lessons"]["0"]["finished"]
+  start()
+  assert page.locator("#quickEndMarker").evaluate("(e)=>e.nextElementSibling.dataset.quickIndex")=="8"
+  finish({"lesson":1,"index":8})
+  assert saved()["lessons"]["1"]["done"]["q7"]
+  page.reload();page.wait_for_function("!document.querySelector('#quickStart').disabled");start()
+  assert page.locator("#quickBeginMarker").evaluate("(e)=>e.nextElementSibling.dataset.quickIndex")=="8"
+  # Restore older records and a cursor ahead of them, then mark an earlier uncompleted question.
+  page.evaluate("""()=>{const k='mogomogo-private-v1',s=JSON.parse(localStorage.getItem(k));s.quickCursor={lesson:28,index:36};localStorage.setItem(k,JSON.stringify(s));}""")
+  page.reload();page.wait_for_function("!document.querySelector('#quickStart').disabled")
+  page.locator("#lessonSelect").select_option("1");page.wait_for_selector("[data-question='q10']")
+  page.locator("[data-question='q10']").click()
+  assert saved()["quickCursor"]=={"lesson":28,"index":36}
+  start()
+  assert page.locator("#quickBeginMarker").evaluate("(e)=>e.closest('details').open") is True
+  finish({"lesson":28,"index":42})
+  # Last lesson's long note is divided at existing paragraph boundaries.
+  page.evaluate("""()=>{const k='mogomogo-private-v1',s=JSON.parse(localStorage.getItem(k));s.quickCursor={lesson:41,index:21};localStorage.setItem(k,JSON.stringify(s));}""")
+  page.reload();page.wait_for_function("!document.querySelector('#quickStart').disabled")
+  start()
+  assert page.locator("#quickBeginMarker").evaluate("(e)=>e.nextElementSibling.dataset.quickIndex")=="21"
+  assert "Synthetic paragraph 5" in page.locator("#lesson").inner_text()
+  finish({"lesson":41,"index":22})
+  start();finish({"lesson":42,"index":0})
+  assert saved()["lessons"]["41"]["finished"]
+  assert not errors,errors
+  print("PASS "+sys.argv[1]+" quick prep, lesson, reload, monotonic progress, supplemental audio, long notes, final completion")
+  browser.close()
+finally:server.terminate()
