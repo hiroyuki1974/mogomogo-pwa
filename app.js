@@ -178,11 +178,28 @@ function finishQuick(r){
  progress();recordStudy();quickActive=null;
  $('quickBeginMarker')?.remove();
  const end=$('quickEndMarker');
- if(end){end.replaceChildren(textEl('strong','','今日の学習完了'));end.append(button('次の学習へ','mini',startQuick));}
+ if(end){
+  end.replaceChildren(textEl('strong','','今日の学習完了'));
+  const actions=textEl('div','quickFinishActions');
+  actions.append(button('今日は終了する','mini primary',endQuickSession));
+  if(quickNormalize(save.quickCursor)?.lesson!==42)actions.append(button('続けてもう5分学習する','mini',startQuick));
+  end.append(actions);
+ }
  void updateQuickCard();
 }
+function endQuickSession(){
+ audioAction++;endTen();cancelAudioLoad();els.player.pause();saveOnExit();writeStore();
+ const dialog=$('quickExitDialog');
+ const stored=(()=>{try{return JSON.parse(localStorage.getItem(storeKey))?.quickCursor?.lesson===save.quickCursor?.lesson&&JSON.parse(localStorage.getItem(storeKey))?.quickCursor?.index===save.quickCursor?.index;}catch{return false;}})();
+ $('quickExitMessage').textContent=stored?'学習記録を保存しました。明日は続きから始められます。ホーム画面に戻ってください。':'学習記録の保存を確認できません。設定から進捗を書き出してください。';
+ if(!dialog.open)dialog.showModal();
+}
+$('quickExitBack').addEventListener('click',()=>{
+ $('quickExitDialog').close();quickClear();$('quickCard').scrollIntoView({block:'start',behavior:'instant'});
+});
 async function startQuick(){
  if(quickBusy)return;
+ if($('quickExitDialog').open)$('quickExitDialog').close();
  quickBusy=true;quickBtn.disabled=true;
  let failed=false;
  try{
@@ -892,7 +909,7 @@ async function init(){readStore();try{const res=await MB.read('data/catalog.json
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification')void startQuick();});
 init();
 
-/* mogomogo-build:v2.5 */
+/* mogomogo-build:v2.6 */
 {
  const panel=$('appSettings'),toggle=$('settingsToggle'),close=$('settingsClose'),button=$('checkAppUpdate'),status=$('appUpdateStatus');
  const toolbar=document.querySelector('.toolbar');

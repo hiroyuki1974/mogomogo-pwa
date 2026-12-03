@@ -1,5 +1,5 @@
 'use strict';
-/* mogomogo-build:v2.5 */
+/* mogomogo-build:v2.6 */
 const MB=(()=>{
  const DB='mogomogo-independent-v1'; let db,active,activeIndex,external=null;
  const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});

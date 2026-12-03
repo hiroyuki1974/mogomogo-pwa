@@ -41,6 +41,13 @@ try:
   assert page.locator("#quickEndMarker").evaluate("(e)=>e.nextElementSibling.id")=="prep-section-3"
   finish({"lesson":0,"index":2})
   assert saved()["lessons"]["0"]["done"]["prep-D-1"]
+  assert page.get_by_role("button",name="続けてもう5分学習する",exact=True).is_visible()
+  page.get_by_role("button",name="今日は終了する",exact=True).click()
+  assert page.locator("#quickExitDialog").evaluate("(el)=>el.open")
+  assert "学習記録を保存しました" in page.locator("#quickExitMessage").inner_text()
+  assert saved()["quickCursor"]=={"lesson":0,"index":2}
+  page.locator("#quickExitBack").click()
+  assert not page.locator("#quickExitDialog").evaluate("(el)=>el.open")
   start(); finish({"lesson":1,"index":0})
   assert saved()["lessons"]["0"]["finished"]
   start()
