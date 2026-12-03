@@ -28,16 +28,28 @@ try:
   page.goto("http://127.0.0.1:8765/index.html")
   page.wait_for_function("!document.querySelector('#quickStart').disabled")
   def saved():return page.evaluate("JSON.parse(localStorage.getItem('mogomogo-private-v1'))")
+  def show_modes():
+   if not page.locator("#quickCard").is_visible():
+    page.locator("#settingsToggle").click()
+    page.locator("#chooseStudyMode").click()
+   page.wait_for_function("!document.querySelector('#quickStart').disabled")
   def start():
+   show_modes()
    page.locator("#quickStart").click()
    page.wait_for_selector("#quickBeginMarker")
    page.wait_for_selector("#quickEndMarker")
+   assert not page.locator("#quickCard").is_visible()
   def finish(expected):
    page.locator("#quickEndMarker .quickFinish").click()
    page.wait_for_function("document.querySelector('#quickEndMarker')?.textContent.includes('今日の学習完了')")
    assert saved()["quickCursor"]==expected,(saved()["quickCursor"],expected)
+  # Ordinary reading hides the chooser and leaves the original reader available.
+  page.locator("#normalStart").click()
+  assert not page.locator("#quickCard").is_visible()
+  assert page.locator("#lessonPicker").is_visible()
+  assert page.locator("#quickBeginMarker").count()==0
   start()
-  assert "準備レッスン" in page.locator("#quickSummary").inner_text()
+  assert "準備レッスン" in page.locator("#quickSummary").text_content()
   assert page.locator("#quickEndMarker").evaluate("(e)=>e.nextElementSibling.id")=="prep-section-3"
   finish({"lesson":0,"index":2})
   assert saved()["lessons"]["0"]["done"]["prep-D-1"]
@@ -78,6 +90,21 @@ try:
   finish({"lesson":41,"index":22})
   start();finish({"lesson":42,"index":0})
   assert saved()["lessons"]["41"]["finished"]
+  # Warm notification event: launch directly at the next quick range.
+  restore_cursor(1,8)
+  page.evaluate("navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{type:'mogomogo:notification'}}))")
+  page.wait_for_selector("#quickBeginMarker")
+  assert not page.locator("#quickCard").is_visible()
+  assert page.locator("#quickBeginMarker").evaluate("(e)=>e.nextElementSibling.dataset.quickIndex")=="8"
+  # Cold notification: consume the one-shot URL and keep records on reload.
+  page.goto("http://127.0.0.1:8765/index.html?reminder=1")
+  page.wait_for_selector("#quickBeginMarker")
+  assert not page.locator("#quickCard").is_visible()
+  assert "reminder" not in page.url
+  page.reload()
+  page.wait_for_selector("#quickCard")
+  assert page.locator("#quickBeginMarker").count()==0
+  assert saved()["quickCursor"]=={"lesson":1,"index":8}
   assert not errors,errors
   print("PASS "+sys.argv[1]+" quick prep, lesson, reload, monotonic progress, supplemental audio, long notes, final completion")
   browser.close()

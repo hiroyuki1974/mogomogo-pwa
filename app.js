@@ -84,7 +84,19 @@ function quickAfter(lesson,uid,data){
 }
 
 let quickActive=null,quickBusy=false,quickPreview=null,quickReadSeq=0;
-const quickBtn=$('quickStart'),quickSummary=$('quickSummary');
+const quickBtn=$('quickStart'),quickSummary=$('quickSummary'),modeCard=$('quickCard'),normalBtn=$('normalStart');
+let quickInitDone=false,pendingQuickNotice=false;
+function showModeCard(scroll=false){
+ modeCard.hidden=false;void updateQuickCard();
+ if(scroll)modeCard.scrollIntoView({block:'start',behavior:'instant'});
+}
+function hideModeCard(){modeCard.hidden=true;}
+normalBtn.addEventListener('click',()=>{
+ if(quickBusy||!quickInitDone)return;
+ quickClear();
+ hideModeCard();
+});
+
 function quickLabel(n){return n===0?'準備レッスン':'Lesson '+n;}
 function quickDuration(range){
  const minutes=Math.max(1,Math.round(range.seconds/60));
@@ -118,7 +130,7 @@ async function updateQuickCard(){
   const pos=await quickPosition();
   if(seq!==quickReadSeq)return;
   quickPreview=quickRange(pos);
-  quickBtn.disabled=quickBusy||!quickPreview;
+  quickBtn.disabled=quickBusy||!quickPreview;normalBtn.disabled=quickBusy||!quickInitDone;
   quickSummary.textContent=quickPreview?quickLabel(pos.lesson)+'・'+quickDuration(quickPreview):'全範囲の学習完了';
  }catch(e){if(seq===quickReadSeq){quickPreview=null;quickBtn.disabled=true;quickSummary.textContent='範囲を確認できません。通常学習は利用できます。';}}
 }
@@ -195,16 +207,16 @@ function endQuickSession(){
  if(!dialog.open)dialog.showModal();
 }
 $('quickExitBack').addEventListener('click',()=>{
- $('quickExitDialog').close();quickClear();$('quickCard').scrollIntoView({block:'start',behavior:'instant'});
+ $('quickExitDialog').close();quickClear();showModeCard(true);
 });
 async function startQuick(){
  if(quickBusy)return;
  if($('quickExitDialog').open)$('quickExitDialog').close();
- quickBusy=true;quickBtn.disabled=true;
+ quickBusy=true;quickBtn.disabled=true;normalBtn.disabled=true;
  let failed=false;
  try{
   const pos=await quickPosition(),r=quickRange(pos);
-  if(!r){quickSummary.textContent='全範囲の学習完了';return;}
+  if(!r){showModeCard(true);quickSummary.textContent='全範囲の学習完了';return;}
   quickClear();
   els.plain.checked=false;
   if(currentLesson!==r.lesson||!currentData){if(!await chooseLesson(r.lesson))throw Error('教材を開けません');}
@@ -212,9 +224,9 @@ async function startQuick(){
   quickActive=r;render();
   if(!$('quickBeginMarker')||!$('quickEndMarker')){quickClear();render();throw Error('範囲を表示できません');}
   if(!quickNormalize(save.quickCursor)){save.quickCursor=pos;writeStore();}
-  $('quickBeginMarker').scrollIntoView({block:'start',behavior:'instant'});
- }catch(e){failed=true;quickClear();quickSummary.textContent='5分学習を開けません。通常学習は利用できます。';}
- finally{quickBusy=false;if(failed)quickBtn.disabled=false;else void updateQuickCard();}
+  hideModeCard();$('quickBeginMarker').scrollIntoView({block:'start',behavior:'instant'});
+ }catch(e){failed=true;quickClear();modeCard.hidden=false;quickSummary.textContent='5分学習を開けません。通常学習は利用できます。';modeCard.scrollIntoView({block:'start',behavior:'instant'});}
+ finally{quickBusy=false;normalBtn.disabled=!quickInitDone;if(failed)quickBtn.disabled=false;else void updateQuickCard();}
 }
 quickBtn.addEventListener('click',startQuick);
 
@@ -905,11 +917,11 @@ els.resume.addEventListener('click',resume);
 els.select.addEventListener('change',()=>chooseLesson(Number(els.select.value),true));els.allAnswers.addEventListener('change',render);els.plain.addEventListener('change',render);
 $('downloadSave').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(save,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='モゴモゴ進捗_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 $('importSave').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||!d.lessons||!d.last||!Number.isInteger(d.last.lesson))throw Error('形式が違います');clearTimeout(scrollTimeout);viewportChanged=false;save=d;syncedRevision=-1;quickClear();void updateQuickCard();writeStore();void syncReminder();await chooseLesson(save.last.lesson);await resume();els.saveStatus.textContent='保存した学習記録を読み込みました。';}catch(e){els.saveStatus.textContent='進捗を読み込めませんでした：'+e.message}e.target.value=''});
-async function init(){readStore();try{const res=await MB.read('data/catalog.json');if(!res.ok)throw Error('HTTP '+res.status);catalog=await res.json();for(const l of catalog){const o=document.createElement('option');o.value=l.number;o.textContent=(l.number===0?'準備':`L.${l.number}`)+' '+l.title.replace(/^Lesson\s*\d+[:：\s]*/i,'').replace(/\(\d+\)\s*$/,'');els.select.append(o)}const initLesson=Number.isInteger(save.last.lesson)?save.last.lesson:2;await chooseLesson(initLesson);await updateQuickCard();if(new URL(location.href).searchParams.has('reminder'))await startQuick();void syncReminder();els.saveStatus.textContent='進捗はこの端末内に保存されます。';}catch(e){els.body.replaceChildren(textEl('p','','端末の教材データが読み込めません：'+e.message));els.saveStatus.textContent='教材ファイルを再登録してください。'}}
-navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification')void startQuick();});
+async function init(){readStore();try{const res=await MB.read('data/catalog.json');if(!res.ok)throw Error('HTTP '+res.status);catalog=await res.json();for(const l of catalog){const o=document.createElement('option');o.value=l.number;o.textContent=(l.number===0?'準備':`L.${l.number}`)+' '+l.title.replace(/^Lesson\s*\d+[:：\s]*/i,'').replace(/\(\d+\)\s*$/,'');els.select.append(o)}const initLesson=Number.isInteger(save.last.lesson)?save.last.lesson:2;await chooseLesson(initLesson);quickInitDone=true;await updateQuickCard();const launchURL=new URL(location.href);const fromReminder=launchURL.searchParams.has('reminder');if(fromReminder){launchURL.searchParams.delete('reminder');try{history.replaceState(history.state,'',launchURL.href)}catch{}}if(fromReminder||pendingQuickNotice){pendingQuickNotice=false;await startQuick();}void syncReminder();els.saveStatus.textContent='進捗はこの端末内に保存されます。';}catch(e){els.body.replaceChildren(textEl('p','','端末の教材データが読み込めません：'+e.message));els.saveStatus.textContent='教材ファイルを再登録してください。'}}
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='mogomogo:notification'){if(!quickInitDone)pendingQuickNotice=true;else void startQuick();}});
 init();
 
-/* mogomogo-build:v2.6 */
+/* mogomogo-build:v2.7 */
 {
  const panel=$('appSettings'),toggle=$('settingsToggle'),close=$('settingsClose'),button=$('checkAppUpdate'),status=$('appUpdateStatus');
  const toolbar=document.querySelector('.toolbar');
@@ -920,6 +932,7 @@ init();
  function showSettings(open){syncToolbarHeight();panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}
  toggle.addEventListener('click',()=>showSettings(panel.hidden));
  close.addEventListener('click',()=>{showSettings(false);toggle.focus();});
+ $('chooseStudyMode').addEventListener('click',()=>{showSettings(false);showModeCard(true);});
  function waitForActivation(worker){
   if(!worker||worker.state==='activated')return Promise.resolve();
   return new Promise((resolve,reject)=>{
