@@ -50,17 +50,21 @@ try:
   page.reload();page.wait_for_function("!document.querySelector('#quickStart').disabled");start()
   assert page.locator("#quickBeginMarker").evaluate("(e)=>e.nextElementSibling.dataset.quickIndex")=="8"
   # Restore older records and a cursor ahead of them, then mark an earlier uncompleted question.
-  page.evaluate("""()=>{const k='mogomogo-private-v1',s=JSON.parse(localStorage.getItem(k));s.quickCursor={lesson:28,index:36};localStorage.setItem(k,JSON.stringify(s));}""")
-  page.reload();page.wait_for_function("!document.querySelector('#quickStart').disabled")
+  def restore_cursor(lesson,index):
+   record=saved()
+   record["quickCursor"]={"lesson":lesson,"index":index}
+   page.locator("#importSave").set_input_files({"name":"record.json","mimeType":"application/json","buffer":json.dumps(record).encode()})
+   page.wait_for_function("document.querySelector('#saveStatus')?.textContent.includes('保存した学習記録を読み込みました')")
+   assert saved()["quickCursor"]=={"lesson":lesson,"index":index},saved()["quickCursor"]
+  restore_cursor(28,36)
   page.locator("#lessonSelect").select_option("1");page.wait_for_selector("[data-question='q10']")
   page.locator("[data-question='q10']").click()
-  assert saved()["quickCursor"]=={"lesson":28,"index":36}
+  assert saved()["quickCursor"]=={"lesson":28,"index":36},saved()["quickCursor"]
   start()
   assert page.locator("#quickBeginMarker").evaluate("(e)=>e.closest('details').open") is True
   finish({"lesson":28,"index":42})
   # Last lesson's long note is divided at existing paragraph boundaries.
-  page.evaluate("""()=>{const k='mogomogo-private-v1',s=JSON.parse(localStorage.getItem(k));s.quickCursor={lesson:41,index:21};localStorage.setItem(k,JSON.stringify(s));}""")
-  page.reload();page.wait_for_function("!document.querySelector('#quickStart').disabled")
+  restore_cursor(41,21)
   start()
   assert page.locator("#quickBeginMarker").evaluate("(e)=>e.nextElementSibling.dataset.quickIndex")=="21"
   assert "Synthetic paragraph 5" in page.locator("#lesson").inner_text()
